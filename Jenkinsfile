@@ -69,8 +69,8 @@ spec:
     disableConcurrentBuilds()
   }
   triggers {
-    // Webhook-friendly; Jenkins' /git/notifyCommit can trigger this without polling.
-    scm('')
+    // Webhook-friendly; notifyCommit works when pollSCM is defined (even empty string).
+    pollSCM('')
   }
   stages {
     stage('Checkout') {
