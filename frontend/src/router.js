@@ -1,0 +1,15 @@
+import { createRouter, createWebHistory } from "vue-router";
+import HomeView from "./views/HomeView.vue";
+import AboutView from "./views/AboutView.vue";
+import AiView from "./views/AiView.vue";
+import MoneroView from "./views/MoneroView.vue";
+
+export default createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: "/", name: "home", component: HomeView },
+    { path: "/about", name: "about", component: AboutView },
+    { path: "/ai", name: "ai", component: AiView },
+    { path: "/monero", name: "monero", component: MoneroView },
+  ],
+});
