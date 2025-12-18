@@ -174,7 +174,7 @@ spec:
 
   post {
     always {
-      echo "Build complete for ${VERSION_TAG}"
+      echo "Build complete for ${env.VERSION_TAG}"
     }
   }
 }
