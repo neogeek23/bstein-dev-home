@@ -195,6 +195,8 @@ const timeline = [
 .portrait {
   width: 120px;
   height: 120px;
+  flex: 0 0 120px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12);
