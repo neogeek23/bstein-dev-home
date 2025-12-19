@@ -47,6 +47,6 @@ defineProps({
 .note {
   color: var(--text-muted);
   font-size: 13px;
-  white-space: pre-line;
+  white-space: pre-wrap;
 }
 </style>
