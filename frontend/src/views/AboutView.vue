@@ -2,7 +2,9 @@
   <div class="page">
     <section class="card about">
       <div class="left">
-        <div class="portrait">BS</div>
+        <div class="portrait">
+          <img src="@/assets/profile-avatar.jpg" alt="Brad Stein" />
+        </div>
         <div class="contact">
           <div class="name">Brad Stein</div>
           <div class="role">Senior Software Development Engineer </div>
@@ -194,13 +196,17 @@ const timeline = [
   width: 120px;
   height: 120px;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(0, 229, 197, 0.5), rgba(127, 124, 255, 0.45));
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   display: grid;
   place-items: center;
-  font-size: 34px;
-  font-weight: 800;
-  color: #010e17;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(135deg, rgba(0, 229, 197, 0.5), rgba(127, 124, 255, 0.45));
+}
+
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .left {

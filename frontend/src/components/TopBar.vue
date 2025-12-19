@@ -1,7 +1,9 @@
 <template>
   <header class="topbar">
     <div class="profile" @click="goAbout">
-      <div class="avatar">BS</div>
+      <div class="avatar">
+        <img src="@/assets/profile-avatar.jpg" alt="Brad Stein" />
+      </div>
       <div>
         <div class="name">Brad Stein</div>
         <div class="role">Software Development Engineer</div>
@@ -50,12 +52,17 @@ const goAbout = () => router.push("/about");
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(0, 229, 197, 0.5), rgba(127, 124, 255, 0.45));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
   display: grid;
   place-items: center;
-  color: #010e17;
-  font-weight: 700;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(135deg, rgba(0, 229, 197, 0.5), rgba(127, 124, 255, 0.45));
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .name {
