@@ -13,7 +13,7 @@
       <div class="hero-facts">
         <div class="fact">
           <span class="label mono">Model</span>
-          <span class="value mono">phi3:mini (4k)</span>
+          <span class="value mono">qwen2.5-coder:7b-instruct-q4_0</span>
         </div>
         <div class="fact">
           <span class="label mono">GPU</span>
