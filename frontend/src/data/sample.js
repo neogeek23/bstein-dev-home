@@ -127,8 +127,8 @@ export function fallbackServices() {
       category: "ai",
       summary: "LLM chat (public beta)",
       link: "/ai",
-      host: "bstein.dev/ai",
-      status: "beta",
+      host: "chat.ai.bstein.dev",
+      status: "live",
     },
       {
         name: "AI Image",
