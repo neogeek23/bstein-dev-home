@@ -122,14 +122,14 @@ export function fallbackServices() {
         link: "https://meet.bstein.dev",
         status: "degraded",
       },
-      {
-        name: "AI Chat",
-        category: "ai",
-        summary: "LLM Chat - Planned",
-        link: "/ai",
-        host: "chat.ai.bstein.dev",
-        status: "planned",
-      },
+    {
+      name: "AI Chat",
+      category: "ai",
+      summary: "LLM chat (public beta)",
+      link: "/ai",
+      host: "bstein.dev/ai",
+      status: "beta",
+    },
       {
         name: "AI Image",
         category: "ai",
