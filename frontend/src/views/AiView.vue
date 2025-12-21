@@ -20,10 +20,6 @@
           <span class="value mono">{{ meta.gpu }}</span>
         </div>
         <div class="fact">
-          <span class="label mono">AI Node</span>
-          <span class="value mono">{{ meta.node }}</span>
-        </div>
-        <div class="fact">
           <span class="label mono">Endpoint</span>
           <button class="endpoint-copy mono" type="button" @click="copyCurl">
             {{ meta.endpoint || apiHost }}
