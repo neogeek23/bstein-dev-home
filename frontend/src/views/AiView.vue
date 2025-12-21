@@ -20,13 +20,13 @@
           <span class="value mono">{{ meta.gpu }}</span>
         </div>
         <div class="fact">
-          <span class="label mono">Node</span>
+          <span class="label mono">AI Node</span>
           <span class="value mono">{{ meta.node }}</span>
         </div>
         <div class="fact">
           <span class="label mono">Endpoint</span>
           <button class="endpoint-copy mono" type="button" @click="copyCurl">
-            {{ apiHost }}
+            {{ meta.endpoint || apiHost }}
             <span v-if="copied" class="copied">copied</span>
           </button>
         </div>
@@ -98,6 +98,7 @@ const meta = ref({
   model: "loading...",
   gpu: "local GPU (dynamic)",
   node: "unknown",
+  endpoint: "",
 });
 const messages = ref([
   {
@@ -128,6 +129,7 @@ async function fetchMeta() {
       model: data.model || meta.value.model,
       gpu: data.gpu || meta.value.gpu,
       node: data.node || meta.value.node,
+      endpoint: data.endpoint || meta.value.endpoint || apiHost,
     };
   } catch {
     // swallow
@@ -211,7 +213,8 @@ function handleKeydown(e) {
 }
 
 async function copyCurl() {
-  const curl = `curl -X POST ${new URL(API_URL, window.location.href).toString()} -H 'content-type: application/json' -d '{\"message\":\"hi\"}'`;
+  const target = meta.value.endpoint || new URL(API_URL, window.location.href).toString();
+  const curl = `curl -X POST ${target} -H 'content-type: application/json' -d '{\"message\":\"hi\"}'`;
   try {
     await navigator.clipboard.writeText(curl);
     copied.value = true;
