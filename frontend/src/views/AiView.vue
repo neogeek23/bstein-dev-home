@@ -5,8 +5,8 @@
         <p class="eyebrow">Atlas AI</p>
         <h1>Chat</h1>
         <p class="lede">
-          Lightweight LLM running on titan-24 (RTX 3080, 8GB). Anyone can chat without auth. The client streams responses and
-          shows round-trip latency for each turn.
+          Lightweight LLM running on local GPU accelerated hardware. Anyone can chat without auth. The client streams responses
+          and shows round-trip latency for each turn.
         </p>
         <div class="pill mono pill-live">Online</div>
       </div>
@@ -17,7 +17,7 @@
         </div>
         <div class="fact">
           <span class="label mono">GPU</span>
-          <span class="value mono">titan-24 · 3080 (8GB)</span>
+          <span class="value mono">local GPU (dynamic)</span>
         </div>
         <div class="fact">
           <span class="label mono">Endpoint</span>
@@ -30,7 +30,7 @@
       <div class="chat-window" ref="chatWindow">
         <div v-for="(msg, idx) in messages" :key="idx" :class="['chat-row', msg.role]">
           <div class="bubble" :class="{ streaming: msg.streaming }">
-            <div class="role mono">{{ msg.role === 'assistant' ? 'ai' : 'you' }}</div>
+            <div class="role mono">{{ msg.role === 'assistant' ? 'Atlas AI' : 'you' }}</div>
             <p>{{ msg.content }}</p>
             <div v-if="msg.streaming" class="meta mono typing">streaming…</div>
             <div v-else-if="msg.latency_ms" class="meta mono">{{ msg.latency_ms }} ms</div>
@@ -48,24 +48,16 @@
           v-model="draft"
           placeholder="Ask anything about the lab or general topics..."
           rows="3"
+          @keydown="handleKeydown"
           :disabled="sending"
         />
         <div class="actions">
-          <span class="hint mono">Shift+Enter for newline</span>
+          <span class="hint mono">Enter to send · Shift+Enter for newline</span>
           <button class="primary" type="submit" :disabled="sending || !draft.trim()">
             {{ sending ? "Sending..." : "Send" }}
           </button>
         </div>
       </form>
-    </section>
-
-    <section class="card info-card">
-      <h2>Notes</h2>
-      <ul>
-        <li>Backend proxies requests to Ollama inside the cluster; no external calls are made.</li>
-        <li>Short-term context: the chat history in this page is sent each turn. Refresh clears it.</li>
-        <li>Future: swap in larger models on the Jetsons, add streaming and rate limits.</li>
-      </ul>
     </section>
   </div>
 </template>
@@ -80,7 +72,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const messages = ref([
   {
     role: "assistant",
-    content: "Hi! I'm the Titan Lab assistant running on titan-24. How can I help?",
+    content: "Hi! I'm Atlas AI. How can I help?",
   },
 ]);
 const draft = ref("");
@@ -161,6 +153,13 @@ async function typeReveal(entry, text) {
     await sleep(15);
   }
   entry.streaming = false;
+}
+
+function handleKeydown(e) {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
 }
 </script>
 
