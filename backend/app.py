@@ -34,6 +34,11 @@ AI_CHAT_SYSTEM_PROMPT = os.getenv(
     "You are the Titan Lab assistant for bstein.dev. Be concise and helpful.",
 )
 AI_CHAT_TIMEOUT_SEC = float(os.getenv("AI_CHAT_TIMEOUT_SEC", "20"))
+AI_NODE_NAME = os.getenv("AI_NODE_NAME") or os.getenv("NODE_NAME") or "unknown"
+try:
+    AI_NODE_GPU_MAP = json.loads(os.getenv("AI_NODE_GPU_MAP", "{}"))
+except json.JSONDecodeError:
+    AI_NODE_GPU_MAP = {}
 
 _LAB_STATUS_CACHE: dict[str, Any] = {"ts": 0.0, "value": None}
 
@@ -179,6 +184,19 @@ def ai_chat() -> Any:
             return jsonify({"reply": reply, "latency_ms": elapsed_ms})
     except (httpx.RequestError, httpx.HTTPStatusError, ValueError) as exc:
         return jsonify({"error": str(exc)}), 502
+
+
+@app.route("/api/ai/info", methods=["GET"])
+def ai_info() -> Any:
+    gpu_label = AI_NODE_GPU_MAP.get(AI_NODE_NAME, "local GPU (dynamic)")
+    return jsonify(
+        {
+            "node": AI_NODE_NAME,
+            "gpu": gpu_label,
+            "model": AI_CHAT_MODEL,
+            "endpoint": "/api/ai/chat",
+        }
+    )
 
 
 @app.route("/", defaults={"path": ""})

@@ -5,23 +5,26 @@
         <p class="eyebrow">Atlas AI</p>
         <h1>Chat</h1>
         <p class="lede">
-          Lightweight LLM running on local GPU accelerated hardware. Anyone can chat without auth. The client streams responses
-          and shows round-trip latency for each turn.
+          Lightweight LLM running on local GPU accelerated hardware. Anyone can chat without auth. The client streams responses,
+          shows round-trip latency for each turn, and we're training an Atlas-aware model steeped in Titan Lab context.
         </p>
         <div class="pill mono pill-live">Online</div>
       </div>
       <div class="hero-facts">
         <div class="fact">
           <span class="label mono">Model</span>
-          <span class="value mono">qwen2.5-coder:7b-instruct-q4_0</span>
+          <span class="value mono">{{ meta.model }}</span>
         </div>
         <div class="fact">
           <span class="label mono">GPU</span>
-          <span class="value mono">local GPU (dynamic)</span>
+          <span class="value mono">{{ meta.gpu }}</span>
         </div>
         <div class="fact">
           <span class="label mono">Endpoint</span>
-          <span class="value mono">{{ apiHost }}</span>
+          <button class="endpoint-copy mono" type="button" @click="copyCurl">
+            {{ apiHost }}
+            <span v-if="copied" class="copied">copied</span>
+          </button>
         </div>
       </div>
     </section>
@@ -81,12 +84,17 @@ curl -X POST https://chat.ai.bstein.dev/api/ai/chat \
 </template>
 
 <script setup>
-import { onUpdated, ref } from "vue";
+import { onMounted, onUpdated, ref } from "vue";
 
 const API_URL = (import.meta.env.VITE_AI_ENDPOINT || "/api/ai/chat").trim();
 const apiHost = new URL(API_URL, window.location.href).host + new URL(API_URL, window.location.href).pathname;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const meta = ref({
+  model: "loading...",
+  gpu: "local GPU (dynamic)",
+  node: "unknown",
+});
 const messages = ref([
   {
     role: "assistant",
@@ -97,12 +105,30 @@ const draft = ref("");
 const sending = ref(false);
 const error = ref("");
 const chatWindow = ref(null);
+const copied = ref(false);
+
+onMounted(fetchMeta);
 
 onUpdated(() => {
   if (chatWindow.value) {
     chatWindow.value.scrollTop = chatWindow.value.scrollHeight;
   }
 });
+
+async function fetchMeta() {
+  try {
+    const resp = await fetch("/api/ai/info");
+    if (!resp.ok) return;
+    const data = await resp.json();
+    meta.value = {
+      model: data.model || meta.value.model,
+      gpu: data.gpu || meta.value.gpu,
+      node: data.node || meta.value.node,
+    };
+  } catch {
+    // swallow
+  }
+}
 
 async function sendMessage() {
   if (!draft.value.trim() || sending.value) return;
@@ -179,6 +205,17 @@ function handleKeydown(e) {
     sendMessage();
   }
 }
+
+async function copyCurl() {
+  const curl = `curl -X POST ${new URL(API_URL, window.location.href).toString()} -H 'content-type: application/json' -d '{\"message\":\"hi\"}'`;
+  try {
+    await navigator.clipboard.writeText(curl);
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 1400);
+  } catch {
+    copied.value = false;
+  }
+}
 </script>
 
 <style scoped>
@@ -215,6 +252,22 @@ function handleKeydown(e) {
 .value {
   display: block;
   margin-top: 4px;
+}
+
+.endpoint-copy {
+  background: none;
+  color: inherit;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.endpoint-copy .copied {
+  float: right;
+  color: var(--accent-cyan);
+  font-size: 11px;
 }
 
 .pill-live {
