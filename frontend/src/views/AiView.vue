@@ -5,8 +5,7 @@
         <p class="eyebrow">Atlas AI</p>
         <h1>Chat</h1>
         <p class="lede">
-          Lightweight LLM running on local GPU accelerated hardware. Anyone can chat without auth. The client streams responses,
-          shows round-trip latency for each turn, and we're training an Atlas-aware model steeped in Titan Lab context.
+          Talk with Atlas AI. It knows a surprising amount about technology!
         </p>
         <div class="pill mono pill-live">Online</div>
       </div>
@@ -22,7 +21,7 @@
         <div class="fact">
           <span class="label mono">Endpoint</span>
           <button class="endpoint-copy mono" type="button" @click="copyCurl">
-            {{ meta.endpoint || apiHost }}
+            {{ meta.endpoint || apiDisplay }}
             <span v-if="copied" class="copied">copied</span>
           </button>
         </div>
@@ -62,39 +61,22 @@
         </div>
       </form>
     </section>
-
-    <section class="card">
-      <h2>API quick start</h2>
-      <p class="text">
-        The UI hits <code>/api/ai/chat</code> on the same host. External callers can hit the public endpoint
-        <code>https://chat.ai.bstein.dev/api/ai/chat</code>. POST JSON with a <code>message</code> and optional
-        <code>history</code>.
-      </p>
-      <pre class="mono snippet">
-curl -X POST https://chat.ai.bstein.dev/api/ai/chat \
-  -H 'content-type: application/json' \
-  -d '{"message":"hi, what is your name?"}'</pre
-      >
-      <p class="text">
-        Responses stream in the UI. API callers get either a JSON body <code>{ reply, latency_ms }</code> or a streamed text
-        body if available.
-      </p>
-    </section>
   </div>
 </template>
 
 <script setup>
 import { onMounted, onUpdated, ref } from "vue";
 
-const API_URL = (import.meta.env.VITE_AI_ENDPOINT || "/api/ai/chat").trim();
-const apiHost = new URL(API_URL, window.location.href).host + new URL(API_URL, window.location.href).pathname;
+const API_URL = (import.meta.env.VITE_AI_ENDPOINT || "/api/chat").trim();
+const apiUrl = new URL(API_URL, window.location.href);
+const apiDisplay = apiUrl.host + apiUrl.pathname;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const meta = ref({
   model: "loading...",
   gpu: "local GPU (dynamic)",
   node: "unknown",
-  endpoint: "",
+  endpoint: apiUrl.toString(),
 });
 const messages = ref([
   {
@@ -125,7 +107,7 @@ async function fetchMeta() {
       model: data.model || meta.value.model,
       gpu: data.gpu || meta.value.gpu,
       node: data.node || meta.value.node,
-      endpoint: data.endpoint || meta.value.endpoint || apiHost,
+      endpoint: data.endpoint || meta.value.endpoint || apiDisplay,
     };
   } catch {
     // swallow
@@ -209,7 +191,7 @@ function handleKeydown(e) {
 }
 
 async function copyCurl() {
-  const target = meta.value.endpoint || new URL(API_URL, window.location.href).toString();
+  const target = meta.value.endpoint || apiUrl.toString();
   const curl = `curl -X POST ${target} -H 'content-type: application/json' -d '{\"message\":\"hi\"}'`;
   try {
     await navigator.clipboard.writeText(curl);
@@ -223,7 +205,7 @@ async function copyCurl() {
 
 <style scoped>
 .page {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 32px 22px 72px;
 }
@@ -232,6 +214,7 @@ async function copyCurl() {
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: 18px;
+  align-items: start;
 }
 
 .hero-facts {
@@ -280,6 +263,10 @@ async function copyCurl() {
 
 .chat-card {
   margin-top: 18px;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 12px;
+  min-height: 60vh;
 }
 
 .chat-window {
@@ -287,8 +274,8 @@ async function copyCurl() {
   border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 14px;
-  min-height: 320px;
-  max-height: 520px;
+  min-height: 360px;
+  height: 100%;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -344,7 +331,7 @@ async function copyCurl() {
 }
 
 .chat-form {
-  margin-top: 12px;
+  margin-top: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -386,8 +373,25 @@ button:disabled {
   cursor: not-allowed;
 }
 
-.info-card ul {
-  color: var(--text-muted);
-  padding-left: 18px;
+@media (max-width: 820px) {
+  .hero {
+    grid-template-columns: 1fr;
+  }
+  .chat-card {
+    min-height: 50vh;
+  }
+  .actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (min-width: 1100px) {
+  .chat-card {
+    min-height: calc(100vh - 260px);
+  }
+  .chat-window {
+    min-height: 480px;
+  }
 }
 </style>

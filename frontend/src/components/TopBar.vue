@@ -51,6 +51,8 @@ const goAbout = () => router.push("/about");
 .avatar {
   width: 44px;
   height: 44px;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.14);
   overflow: hidden;
@@ -63,6 +65,8 @@ const goAbout = () => router.push("/about");
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+  border-radius: 50%;
 }
 
 .name {

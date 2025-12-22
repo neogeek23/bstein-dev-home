@@ -36,7 +36,7 @@ AI_CHAT_SYSTEM_PROMPT = os.getenv(
 AI_CHAT_TIMEOUT_SEC = float(os.getenv("AI_CHAT_TIMEOUT_SEC", "20"))
 AI_NODE_NAME = os.getenv("AI_CHAT_NODE_NAME") or os.getenv("AI_NODE_NAME") or "ai-cluster"
 AI_GPU_DESC = os.getenv("AI_CHAT_GPU_DESC") or "local GPU (dynamic)"
-AI_PUBLIC_ENDPOINT = os.getenv("AI_PUBLIC_CHAT_ENDPOINT", "https://chat.ai.bstein.dev/api/ai/chat")
+AI_PUBLIC_ENDPOINT = os.getenv("AI_PUBLIC_CHAT_ENDPOINT", "https://chat.ai.bstein.dev/api/chat")
 AI_K8S_LABEL = os.getenv("AI_K8S_LABEL", "app=ollama")
 AI_K8S_NAMESPACE = os.getenv("AI_K8S_NAMESPACE", "ai")
 AI_MODEL_ANNOTATION = os.getenv("AI_MODEL_ANNOTATION", "ai.bstein.dev/model")
@@ -154,6 +154,7 @@ def lab_status() -> Any:
     return jsonify(payload)
 
 
+@app.route("/api/chat", methods=["POST"])
 @app.route("/api/ai/chat", methods=["POST"])
 def ai_chat() -> Any:
     payload = request.get_json(silent=True) or {}
@@ -190,6 +191,7 @@ def ai_chat() -> Any:
         return jsonify({"error": str(exc)}), 502
 
 
+@app.route("/api/chat/info", methods=["GET"])
 @app.route("/api/ai/info", methods=["GET"])
 def ai_info() -> Any:
     meta = _discover_ai_meta()
@@ -205,7 +207,7 @@ def _discover_ai_meta() -> dict[str, str]:
         "node": AI_NODE_NAME,
         "gpu": AI_GPU_DESC,
         "model": AI_CHAT_MODEL,
-        "endpoint": AI_PUBLIC_ENDPOINT or "/api/ai/chat",
+        "endpoint": AI_PUBLIC_ENDPOINT or "/api/chat",
     }
 
     # Only attempt k8s if we're in-cluster and credentials exist.
