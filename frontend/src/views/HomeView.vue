@@ -141,6 +141,7 @@ function pickIcon(name) {
   if (h.includes("monero")) return "⛏️";
   if (h.includes("sui")) return "💠";
   if (h.includes("keycloak")) return "🛡️";
+  if (h.includes("translation")) return "🌐";
   if (h.includes("grafana")) return "📈";
   if (h.includes("pegasus")) return "🚀";
   if (h.includes("ai chat")) return "💬";
