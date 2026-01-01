@@ -29,7 +29,7 @@
         <div class="pill mono">AI Speech</div>
         <h3>Voice + Translation</h3>
         <p class="text">
-          Goal: low-latency ASR + TTS for meetings and media. Results should stream back into apps like Jitsi and Pegasus.
+          Goal: low-latency ASR + TTS for meetings and media. Results should stream back into Matrix/LiveKit rooms and Pegasus.
         </p>
         <ul>
           <li>Models: whisper-style ASR, lightweight TTS with multilingual support.</li>

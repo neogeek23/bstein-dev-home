@@ -127,7 +127,10 @@ function pickIcon(name) {
   const h = name.toLowerCase();
   if (h.includes("nextcloud")) return "☁️";
   if (h.includes("jellyfin")) return "🎞️";
-  if (h.includes("jitsi")) return "📡";
+  if (h.includes("matrix")) return "🗨️";
+  if (h.includes("element")) return "🧩";
+  if (h.includes("livekit")) return "🎥";
+  if (h.includes("coturn") || h.includes("turn")) return "📞";
   if (h.includes("mail")) return "📮";
   if (h.includes("vaultwarden")) return "🔒";
   if (h.includes("vault")) return "🔑";
