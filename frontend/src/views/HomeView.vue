@@ -139,11 +139,12 @@ function pickIcon(name) {
   if (h.includes("harbor")) return "📦";
   if (h.includes("flux")) return "🔄";
   if (h.includes("monero")) return "⛏️";
+  if (h.includes("sui")) return "💠";
   if (h.includes("keycloak")) return "🛡️";
   if (h.includes("grafana")) return "📈";
   if (h.includes("pegasus")) return "🚀";
   if (h.includes("ai chat")) return "💬";
-  if (h.includes("ai image")) return "🖼️";
+  if (h.includes("ai image") || h.includes("vision")) return "🖼️";
   if (h.includes("ai speech")) return "🎙️";
   return "🛰️";
 }
