@@ -84,13 +84,13 @@
       <div class="card module status-module">
         <div class="module-head">
           <h2>Check status</h2>
-          <span class="pill mono" :class="status ? 'pill-ok' : 'pill-warn'">
-            {{ status || "unknown" }}
+          <span class="pill mono" :class="statusPillClass(status)">
+            {{ statusLabel(status) }}
           </span>
         </div>
 
         <p class="muted">
-          Enter your request code to see whether it is pending, approved, or denied.
+          Enter your request code to see whether it is awaiting approval, building accounts, awaiting onboarding, ready, or rejected.
         </p>
 
         <div class="status-form">
@@ -106,7 +106,7 @@
           </button>
         </div>
 
-        <div v-if="status === 'approved' && onboardingUrl" class="actions" style="margin-top: 12px;">
+        <div v-if="onboardingUrl" class="actions" style="margin-top: 12px;">
           <a class="primary" :href="onboardingUrl">Continue onboarding</a>
         </div>
       </div>
@@ -120,6 +120,26 @@
 
 <script setup>
 import { reactive, ref } from "vue";
+
+function statusLabel(value) {
+  const key = (value || "").trim();
+  if (key === "pending") return "awaiting approval";
+  if (key === "accounts_building") return "accounts building";
+  if (key === "awaiting_onboarding") return "awaiting onboarding";
+  if (key === "ready") return "ready";
+  if (key === "denied") return "rejected";
+  return key || "unknown";
+}
+
+function statusPillClass(value) {
+  const key = (value || "").trim();
+  if (key === "pending") return "pill-wait";
+  if (key === "accounts_building") return "pill-warn";
+  if (key === "awaiting_onboarding") return "pill-ok";
+  if (key === "ready") return "pill-info";
+  if (key === "denied") return "pill-bad";
+  return "pill-warn";
+}
 
 const form = reactive({
   username: "",

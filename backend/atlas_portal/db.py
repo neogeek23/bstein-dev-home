@@ -41,8 +41,24 @@ def ensure_schema() -> None:
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS access_request_onboarding_steps (
+              request_code TEXT NOT NULL REFERENCES access_requests(request_code) ON DELETE CASCADE,
+              step TEXT NOT NULL,
+              completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              PRIMARY KEY (request_code, step)
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE INDEX IF NOT EXISTS access_requests_status_created_at
               ON access_requests (status, created_at)
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS access_request_onboarding_steps_request_code
+              ON access_request_onboarding_steps (request_code)
             """
         )
         conn.execute(

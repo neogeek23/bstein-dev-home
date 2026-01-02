@@ -34,9 +34,24 @@
   color: rgba(170, 255, 215, 0.92);
 }
 
+.pill-info {
+  border-color: rgba(120, 180, 255, 0.42);
+  color: rgba(185, 225, 255, 0.92);
+}
+
 .pill-warn {
   border-color: rgba(255, 220, 120, 0.35);
   color: rgba(255, 230, 170, 0.92);
+}
+
+.pill-wait {
+  border-color: rgba(255, 170, 80, 0.42);
+  color: rgba(255, 210, 170, 0.92);
+}
+
+.pill-bad {
+  border-color: rgba(255, 96, 96, 0.45);
+  color: rgba(255, 170, 170, 0.92);
 }
 
 .card {

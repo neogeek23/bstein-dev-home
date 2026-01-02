@@ -5,12 +5,12 @@ import secrets
 import string
 from typing import Any
 
-from flask import jsonify, request
+from flask import jsonify, request, g
 
 import psycopg
 
 from ..db import connect, configured
-from ..keycloak import admin_client
+from ..keycloak import admin_client, require_auth
 from ..rate_limit import rate_limit_allow
 from .. import settings
 
@@ -36,6 +36,66 @@ def _client_ip() -> str:
     if x_real_ip:
         return x_real_ip
     return request.remote_addr or "unknown"
+
+
+ONBOARDING_STEPS: tuple[str, ...] = (
+    "vaultwarden_master_password",
+    "element_recovery_key",
+    "element_recovery_key_stored",
+)
+
+
+def _normalize_status(status: str) -> str:
+    cleaned = (status or "").strip().lower()
+    if cleaned == "approved":
+        return "accounts_building"
+    return cleaned or "unknown"
+
+
+def _fetch_completed_onboarding_steps(conn, request_code: str) -> set[str]:
+    rows = conn.execute(
+        "SELECT step FROM access_request_onboarding_steps WHERE request_code = %s",
+        (request_code,),
+    ).fetchall()
+    completed: set[str] = set()
+    for row in rows:
+        step = row.get("step") if isinstance(row, dict) else None
+        if isinstance(step, str) and step:
+            completed.add(step)
+    return completed
+
+
+def _automation_ready(username: str) -> bool:
+    if not username:
+        return False
+    if not admin_client().ready():
+        return False
+    try:
+        return bool(admin_client().find_user(username))
+    except Exception:
+        return False
+
+
+def _advance_status(conn, request_code: str, username: str, status: str) -> str:
+    status = _normalize_status(status)
+
+    if status == "accounts_building" and _automation_ready(username):
+        conn.execute(
+            "UPDATE access_requests SET status = 'awaiting_onboarding' WHERE request_code = %s AND status = 'accounts_building'",
+            (request_code,),
+        )
+        return "awaiting_onboarding"
+
+    if status == "awaiting_onboarding":
+        completed = _fetch_completed_onboarding_steps(conn, request_code)
+        if set(ONBOARDING_STEPS).issubset(completed):
+            conn.execute(
+                "UPDATE access_requests SET status = 'ready' WHERE request_code = %s AND status = 'awaiting_onboarding'",
+                (request_code,),
+            )
+            return "ready"
+
+    return status
 
 
 def register(app) -> None:
@@ -157,14 +217,88 @@ def register(app) -> None:
                 ).fetchone()
                 if not row:
                     return jsonify({"error": "not found"}), 404
-                status = row["status"] or "unknown"
+                status = _advance_status(conn, code, row.get("username") or "", row.get("status") or "")
                 response: dict[str, Any] = {
                     "ok": True,
                     "status": status,
                     "username": row.get("username") or "",
                 }
-                if status == "approved":
+                if status in {"accounts_building", "awaiting_onboarding", "ready"}:
                     response["onboarding_url"] = f"/onboarding?code={code}"
+                if status in {"awaiting_onboarding", "ready"}:
+                    completed = sorted(_fetch_completed_onboarding_steps(conn, code))
+                    response["onboarding"] = {
+                        "required_steps": list(ONBOARDING_STEPS),
+                        "completed_steps": completed,
+                    }
                 return jsonify(response)
         except Exception:
             return jsonify({"error": "failed to load status"}), 502
+
+    @app.route("/api/access/request/onboarding/attest", methods=["POST"])
+    @require_auth
+    def request_access_onboarding_attest() -> Any:
+        if not configured():
+            return jsonify({"error": "server not configured"}), 503
+
+        payload = request.get_json(silent=True) or {}
+        code = (payload.get("request_code") or payload.get("code") or "").strip()
+        step = (payload.get("step") or "").strip()
+        completed = payload.get("completed")
+
+        if not code:
+            return jsonify({"error": "request_code is required"}), 400
+        if step not in ONBOARDING_STEPS:
+            return jsonify({"error": "invalid step"}), 400
+
+        username = getattr(g, "keycloak_username", "") or ""
+        if not username:
+            return jsonify({"error": "invalid token"}), 401
+
+        try:
+            with connect() as conn:
+                row = conn.execute(
+                    "SELECT username, status FROM access_requests WHERE request_code = %s",
+                    (code,),
+                ).fetchone()
+                if not row:
+                    return jsonify({"error": "not found"}), 404
+                if (row.get("username") or "") != username:
+                    return jsonify({"error": "forbidden"}), 403
+
+                status = _normalize_status(row.get("status") or "")
+                if status not in {"awaiting_onboarding", "ready"}:
+                    return jsonify({"error": "onboarding not available"}), 409
+
+                mark_done = True
+                if isinstance(completed, bool):
+                    mark_done = completed
+
+                if mark_done:
+                    conn.execute(
+                        """
+                        INSERT INTO access_request_onboarding_steps (request_code, step)
+                        VALUES (%s, %s)
+                        ON CONFLICT (request_code, step) DO NOTHING
+                        """,
+                        (code, step),
+                    )
+                else:
+                    conn.execute(
+                        "DELETE FROM access_request_onboarding_steps WHERE request_code = %s AND step = %s",
+                        (code, step),
+                    )
+
+                # Re-evaluate completion to update request status to ready if applicable.
+                status = _advance_status(conn, code, username, status)
+                completed_steps = sorted(_fetch_completed_onboarding_steps(conn, code))
+        except Exception:
+            return jsonify({"error": "failed to update onboarding"}), 502
+
+        return jsonify(
+            {
+                "ok": True,
+                "status": status,
+                "onboarding": {"required_steps": list(ONBOARDING_STEPS), "completed_steps": completed_steps},
+            }
+        )

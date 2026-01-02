@@ -11,8 +11,8 @@
     <section class="card module">
       <div class="module-head">
         <h2>Request Code</h2>
-        <span class="pill mono" :class="status ? 'pill-ok' : 'pill-warn'">
-          {{ status || "unknown" }}
+        <span class="pill mono" :class="statusPillClass(status)">
+          {{ statusLabel(status) }}
         </span>
       </div>
 
@@ -23,13 +23,88 @@
         </button>
       </div>
 
-      <div v-if="status === 'approved'" class="steps">
-        <h3>Next steps</h3>
-        <ol>
-          <li>Log in at <a href="https://cloud.bstein.dev" target="_blank" rel="noreferrer">cloud.bstein.dev</a>.</li>
-          <li>Use your Keycloak username/password to access services.</li>
-          <li>If something doesn't work, contact the Atlas admin.</li>
-        </ol>
+      <div v-if="status === 'pending'" class="steps">
+        <h3>Awaiting approval</h3>
+        <p class="muted">An Atlas admin has to approve this request before an account can be provisioned.</p>
+      </div>
+
+      <div v-if="status === 'accounts_building'" class="steps">
+        <h3>Accounts building</h3>
+        <p class="muted">
+          Your request is approved. Atlas is now preparing accounts and credentials. Check back in a minute.
+        </p>
+      </div>
+
+      <div v-if="status === 'awaiting_onboarding' || status === 'ready'" class="steps">
+        <div class="onboarding-head">
+          <h3>Onboarding checklist</h3>
+          <span class="pill mono" :class="status === 'ready' ? 'pill-info' : 'pill-ok'">
+            {{ status === "ready" ? "ready" : "in progress" }}
+          </span>
+        </div>
+
+        <p class="muted">
+          Atlas can't reliably verify these steps automatically yet. Mark them complete once you're done.
+        </p>
+
+        <div v-if="!auth.authenticated" class="login-callout">
+          <p class="muted">Log in to check off onboarding steps.</p>
+          <button class="primary" type="button" @click="loginToContinue" :disabled="loading">Log in</button>
+        </div>
+
+        <ul class="checklist">
+          <li class="check-item">
+            <label>
+              <input
+                type="checkbox"
+                :checked="isStepDone('vaultwarden_master_password')"
+                :disabled="!auth.authenticated || loading"
+                @change="toggleStep('vaultwarden_master_password', $event)"
+              />
+              <span>Set a Vaultwarden master password</span>
+            </label>
+            <p class="muted">
+              Open <a href="https://vault.bstein.dev" target="_blank" rel="noreferrer">Passwords</a> and set a strong master
+              password you won't forget.
+            </p>
+          </li>
+
+          <li class="check-item">
+            <label>
+              <input
+                type="checkbox"
+                :checked="isStepDone('element_recovery_key')"
+                :disabled="!auth.authenticated || loading"
+                @change="toggleStep('element_recovery_key', $event)"
+              />
+              <span>Create an Element recovery key</span>
+            </label>
+            <p class="muted">
+              In Element, create a recovery key so you can restore encrypted history if you lose a device.
+            </p>
+          </li>
+
+          <li class="check-item">
+            <label>
+              <input
+                type="checkbox"
+                :checked="isStepDone('element_recovery_key_stored')"
+                :disabled="!auth.authenticated || loading"
+                @change="toggleStep('element_recovery_key_stored', $event)"
+              />
+              <span>Store the recovery key in Vaultwarden</span>
+            </label>
+            <p class="muted">Save the recovery key in Vaultwarden so it doesn't get lost.</p>
+          </li>
+        </ul>
+
+        <div v-if="status === 'ready'" class="ready-box">
+          <h3>You're ready</h3>
+          <p class="muted">
+            Your Atlas account is provisioned and onboarding is complete. You can log in at
+            <a href="https://cloud.bstein.dev" target="_blank" rel="noreferrer">cloud.bstein.dev</a>.
+          </p>
+        </div>
       </div>
 
       <div v-if="status === 'denied'" class="steps">
@@ -47,6 +122,7 @@
 <script setup>
 import { onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
+import { auth, authFetch, login } from "../auth";
 
 const route = useRoute();
 
@@ -54,6 +130,32 @@ const requestCode = ref("");
 const status = ref("");
 const loading = ref(false);
 const error = ref("");
+const onboarding = ref({ required_steps: [], completed_steps: [] });
+
+function statusLabel(value) {
+  const key = (value || "").trim();
+  if (key === "pending") return "awaiting approval";
+  if (key === "accounts_building") return "accounts building";
+  if (key === "awaiting_onboarding") return "awaiting onboarding";
+  if (key === "ready") return "ready";
+  if (key === "denied") return "rejected";
+  return key || "unknown";
+}
+
+function statusPillClass(value) {
+  const key = (value || "").trim();
+  if (key === "pending") return "pill-wait";
+  if (key === "accounts_building") return "pill-warn";
+  if (key === "awaiting_onboarding") return "pill-ok";
+  if (key === "ready") return "pill-info";
+  if (key === "denied") return "pill-bad";
+  return "pill-warn";
+}
+
+function isStepDone(step) {
+  const steps = onboarding.value?.completed_steps || [];
+  return Array.isArray(steps) ? steps.includes(step) : false;
+}
 
 async function check() {
   if (loading.value) return;
@@ -68,8 +170,38 @@ async function check() {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     status.value = data.status || "unknown";
+    onboarding.value = data.onboarding || { required_steps: [], completed_steps: [] };
   } catch (err) {
     error.value = err.message || "Failed to check status";
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loginToContinue() {
+  await login(`/onboarding?code=${encodeURIComponent(requestCode.value.trim())}`);
+}
+
+async function toggleStep(step, event) {
+  const checked = Boolean(event?.target?.checked);
+  if (!auth.authenticated) {
+    event?.preventDefault?.();
+    return;
+  }
+  error.value = "";
+  loading.value = true;
+  try {
+    const resp = await authFetch("/api/access/request/onboarding/attest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_code: requestCode.value.trim(), step, completed: checked }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+    status.value = data.status || status.value;
+    onboarding.value = data.onboarding || onboarding.value;
+  } catch (err) {
+    error.value = err.message || "Failed to update onboarding";
   } finally {
     loading.value = false;
   }
@@ -159,6 +291,62 @@ button.primary {
   margin: 0 0 8px;
 }
 
+.onboarding-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.login-callout {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.checklist {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.check-item {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 12px 12px 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.check-item label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.check-item input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+
+.ready-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(120, 180, 255, 0.25);
+  background: rgba(120, 180, 255, 0.06);
+}
+
 .steps ol {
   margin: 0;
   padding-left: 18px;
@@ -177,4 +365,3 @@ button.primary {
   padding: 10px 12px;
 }
 </style>
-

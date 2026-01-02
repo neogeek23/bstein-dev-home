@@ -61,7 +61,7 @@ def register(app) -> None:
                 row = conn.execute(
                     """
                     UPDATE access_requests
-                    SET status = 'approved', decided_at = NOW(), decided_by = %s
+                    SET status = 'accounts_building', decided_at = NOW(), decided_by = %s
                     WHERE username = %s AND status = 'pending'
                     RETURNING request_code
                     """,
