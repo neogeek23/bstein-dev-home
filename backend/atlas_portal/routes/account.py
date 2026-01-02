@@ -3,11 +3,12 @@ from __future__ import annotations
 import time
 from typing import Any
 
+import httpx
 from flask import jsonify, g
 
 from .. import settings
 from ..keycloak import admin_client, require_auth, require_account_access
-from ..utils import best_effort_post, random_password
+from ..utils import random_password
 
 
 def register(app) -> None:
@@ -78,27 +79,19 @@ def register(app) -> None:
         except Exception:
             return jsonify({"error": "failed to update mail password"}), 502
 
-        best_effort_post(settings.MAILU_SYNC_URL)
-        return jsonify({"password": password})
+        sync_ok = False
+        sync_error = ""
+        if settings.MAILU_SYNC_URL:
+            try:
+                with httpx.Client(timeout=30) as client:
+                    resp = client.post(
+                        settings.MAILU_SYNC_URL,
+                        json={"ts": int(time.time()), "wait": True, "reason": "portal_mailu_rotate"},
+                    )
+                    sync_ok = resp.status_code == 200
+                    if not sync_ok:
+                        sync_error = f"sync status {resp.status_code}"
+            except Exception:
+                sync_error = "sync request failed"
 
-    @app.route("/api/account/jellyfin/rotate", methods=["POST"])
-    @require_auth
-    def account_jellyfin_rotate() -> Any:
-        ok, resp = require_account_access()
-        if not ok:
-            return resp
-        if not admin_client().ready():
-            return jsonify({"error": "server not configured"}), 503
-
-        username = g.keycloak_username
-        if not username:
-            return jsonify({"error": "missing username"}), 400
-
-        password = random_password()
-        try:
-            admin_client().set_user_attribute(username, "jellyfin_app_password", password)
-        except Exception:
-            return jsonify({"error": "failed to update jellyfin password"}), 502
-
-        best_effort_post(settings.JELLYFIN_SYNC_URL)
-        return jsonify({"password": password})
+        return jsonify({"password": password, "sync_ok": sync_ok, "sync_error": sync_error})

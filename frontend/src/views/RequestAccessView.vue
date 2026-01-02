@@ -170,7 +170,21 @@ async function submit() {
 async function copyRequestCode() {
   if (!requestCode.value) return;
   try {
-    await navigator.clipboard.writeText(requestCode.value);
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(requestCode.value);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = requestCode.value;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.top = "-9999px";
+      textarea.style.left = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
     copied.value = true;
     setTimeout(() => (copied.value = false), 1500);
   } catch (err) {

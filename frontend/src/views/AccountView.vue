@@ -50,7 +50,10 @@
           <div class="secret-head">
             <div class="pill mono">Current password</div>
             <div class="secret-actions">
-              <button class="copy mono" type="button" @click="copy(mailu.currentPassword)">copy</button>
+              <button class="copy mono" type="button" @click="copy('mailu-current', mailu.currentPassword)">
+                copy
+                <span v-if="copied['mailu-current']" class="copied">copied</span>
+              </button>
               <button class="copy mono" type="button" @click="mailu.revealPassword = !mailu.revealPassword">
                 {{ mailu.revealPassword ? "hide" : "show" }}
               </button>
@@ -65,7 +68,10 @@
         <div v-if="mailu.newPassword" class="secret-box">
           <div class="secret-head">
             <div class="pill mono pill-warn">Show once</div>
-            <button class="copy mono" type="button" @click="copy(mailu.newPassword)">copy</button>
+            <button class="copy mono" type="button" @click="copy('mailu-new', mailu.newPassword)">
+              copy
+              <span v-if="copied['mailu-new']" class="copied">copied</span>
+            </button>
           </div>
           <div class="mono secret">{{ mailu.newPassword }}</div>
           <div class="hint mono">Update your mail client password to match.</div>
@@ -82,7 +88,8 @@
           <span class="pill mono">{{ jellyfin.status }}</span>
         </div>
         <p class="muted">
-          Jellyfin authentication is backed by LDAP. If your login ever fails, rotate an app password and re-sync.
+          Jellyfin authentication is backed by LDAP (Keycloak is the source of truth). Use your Keycloak username and
+          password.
         </p>
         <div class="kv">
           <div class="row">
@@ -93,19 +100,6 @@
             <span class="k mono">Username</span>
             <span class="v mono">{{ jellyfin.username }}</span>
           </div>
-        </div>
-        <div class="actions">
-          <button class="primary" type="button" :disabled="jellyfin.rotating" @click="rotateJellyfin">
-            {{ jellyfin.rotating ? "Rotating..." : "Rotate Jellyfin app password" }}
-          </button>
-        </div>
-        <div v-if="jellyfin.newPassword" class="secret-box">
-          <div class="secret-head">
-            <div class="pill mono pill-warn">Show once</div>
-            <button class="copy mono" type="button" @click="copy(jellyfin.newPassword)">copy</button>
-          </div>
-          <div class="mono secret">{{ jellyfin.newPassword }}</div>
-          <div class="hint mono">Use your Keycloak username and this password on Jellyfin.</div>
         </div>
         <div v-if="jellyfin.error" class="error-box">
           <div class="mono">{{ jellyfin.error }}</div>
@@ -161,7 +155,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive } from "vue";
+import { onMounted, reactive, watch } from "vue";
 import { auth, authFetch, login } from "@/auth";
 
 const mailu = reactive({
@@ -179,8 +173,6 @@ const mailu = reactive({
 const jellyfin = reactive({
   status: "loading",
   username: "",
-  rotating: false,
-  newPassword: "",
   error: "",
 });
 
@@ -194,18 +186,38 @@ const admin = reactive({
 
 const doLogin = () => login("/account");
 
-onMounted(async () => {
-  if (!auth.authenticated) {
+const copied = reactive({});
+
+onMounted(() => {
+  if (auth.ready && auth.authenticated) {
+    refreshOverview();
+    refreshAdminRequests();
+  } else {
     mailu.status = "login required";
     jellyfin.status = "login required";
-    return;
   }
-
-  await refreshOverview();
-  await refreshAdminRequests();
 });
 
+watch(
+  () => [auth.ready, auth.authenticated],
+  ([ready, authenticated]) => {
+    if (!ready) return;
+    if (!authenticated) {
+      mailu.status = "login required";
+      jellyfin.status = "login required";
+      admin.enabled = false;
+      admin.requests = [];
+      return;
+    }
+    refreshOverview();
+    refreshAdminRequests();
+  },
+  { immediate: false },
+);
+
 async function refreshOverview() {
+  mailu.error = "";
+  jellyfin.error = "";
   try {
     const resp = await authFetch("/api/account/overview", { headers: { Accept: "application/json" } });
     if (!resp.ok) throw new Error(`status ${resp.status}`);
@@ -265,21 +277,18 @@ async function rotateMailu() {
   }
 }
 
-async function rotateJellyfin() {
-  jellyfin.error = "";
-  jellyfin.newPassword = "";
-  jellyfin.rotating = true;
-  try {
-    const resp = await authFetch("/api/account/jellyfin/rotate", { method: "POST" });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
-    jellyfin.newPassword = data.password || "";
-    jellyfin.status = "updated";
-  } catch (err) {
-    jellyfin.error = err.message || "Rotation failed";
-  } finally {
-    jellyfin.rotating = false;
-  }
+function fallbackCopy(text) {
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.top = "-9999px";
+  textarea.style.left = "-9999px";
+  document.body.appendChild(textarea);
+  textarea.select();
+  textarea.setSelectionRange(0, textarea.value.length);
+  document.execCommand("copy");
+  document.body.removeChild(textarea);
 }
 
 async function approve(username) {
@@ -316,12 +325,28 @@ async function deny(username) {
   }
 }
 
-async function copy(text) {
+async function copy(key, text) {
   if (!text) return;
   try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    // ignore
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      fallbackCopy(text);
+    }
+    copied[key] = true;
+    window.setTimeout(() => {
+      copied[key] = false;
+    }, 1500);
+  } catch (err) {
+    try {
+      fallbackCopy(text);
+      copied[key] = true;
+      window.setTimeout(() => {
+        copied[key] = false;
+      }, 1500);
+    } catch {
+      // ignore
+    }
   }
 }
 </script>
@@ -473,6 +498,14 @@ button.primary {
   border-radius: 10px;
   padding: 6px 10px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.copied {
+  font-size: 12px;
+  color: rgba(120, 255, 160, 0.9);
 }
 
 .error-box {
