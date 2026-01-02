@@ -11,6 +11,15 @@
       </div>
       <div class="hero-actions">
         <div v-if="auth.authenticated" class="pill mono pill-ok">{{ auth.username }}</div>
+        <a
+          v-if="auth.authenticated && auth.accountPasswordUrl"
+          class="pill mono"
+          :href="auth.accountPasswordUrl"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Change password
+        </a>
         <button v-else class="pill mono" type="button" @click="doLogin">Login</button>
       </div>
     </section>
@@ -112,10 +121,10 @@
             <span class="v mono">{{ jellyfin.username }}</span>
           </div>
         </div>
-        <div v-if="jellyfin.syncDetail" class="hint mono">{{ jellyfin.syncDetail }}</div>
         <div v-if="jellyfin.error" class="error-box">
           <div class="mono">{{ jellyfin.error }}</div>
         </div>
+        <div v-if="jellyfin.syncDetail" class="hint mono jellyfin-detail">{{ jellyfin.syncDetail }}</div>
       </div>
       </div>
 
@@ -526,6 +535,10 @@ button.primary {
   margin-top: 6px;
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.jellyfin-detail {
+  margin-top: 12px;
 }
 
 .copy {

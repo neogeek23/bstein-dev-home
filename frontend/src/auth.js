@@ -10,6 +10,8 @@ export const auth = reactive({
   groups: [],
   loginUrl: "",
   resetUrl: "",
+  accountUrl: "",
+  accountPasswordUrl: "",
   token: "",
 });
 
@@ -44,6 +46,8 @@ export async function initAuth() {
       auth.enabled = Boolean(cfg.enabled);
       auth.loginUrl = cfg.login_url || "";
       auth.resetUrl = cfg.reset_url || "";
+      auth.accountUrl = cfg.account_url || "";
+      auth.accountPasswordUrl = cfg.account_password_url || "";
 
       if (!auth.enabled) return;
 

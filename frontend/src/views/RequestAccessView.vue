@@ -5,7 +5,7 @@
         <p class="eyebrow">Atlas</p>
         <h1>Request Access</h1>
         <p class="lede">
-          Self-serve signups are not enabled yet. Request access and an admin can approve your account.
+          Request access and an admin can approve your account.
         </p>
       </div>
     </section>
@@ -19,7 +19,7 @@
       </div>
 
       <p class="muted">
-        This creates a pending request in Atlas. If approved, you'll receive an email with next steps (if you provided one).
+        This creates a pending request in Atlas. If approved, check your request code for an onboarding link to complete setup.
       </p>
 
       <form class="form" @submit.prevent="submit" v-if="!submitted">
@@ -43,7 +43,7 @@
             class="input mono"
             type="email"
             autocomplete="email"
-            placeholder="you@example.com"
+            placeholder="you@example.com (optional)"
             :disabled="submitting"
           />
         </label>

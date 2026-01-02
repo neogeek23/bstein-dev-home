@@ -5,7 +5,7 @@
         <p class="eyebrow">Atlas</p>
         <h1>Apps</h1>
         <p class="lede">
-          Service shortcuts for Atlas. Nextcloud is the hub, but everything is available directly too.
+          Service shortcuts for Atlas.
         </p>
       </div>
     </section>
@@ -168,8 +168,8 @@ const sections = [
         apps: [
           {
             name: "Monero Node",
-            url: "https://monero.bstein.dev",
-            target: "_blank",
+            url: "/monero",
+            target: "_self",
             description: "Faster sync using the Atlas Monero node.",
           },
         ],
@@ -235,7 +235,7 @@ const sections = [
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 

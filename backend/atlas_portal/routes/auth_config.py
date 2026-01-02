@@ -29,6 +29,8 @@ def register(app) -> None:
             f"?client_id={quote(settings.KEYCLOAK_CLIENT_ID, safe='')}"
             f"&redirect_uri={redirect_uri}"
         )
+        account_url = f"{issuer}/account"
+        account_password_url = f"{account_url}/#/security/signingin"
 
         return jsonify(
             {
@@ -38,5 +40,7 @@ def register(app) -> None:
                 "client_id": settings.KEYCLOAK_CLIENT_ID,
                 "login_url": login_url,
                 "reset_url": reset_url,
+                "account_url": account_url,
+                "account_password_url": account_password_url,
             }
         )
