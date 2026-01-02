@@ -37,6 +37,7 @@ def register(app) -> None:
         jellyfin_status = "ready"
         jellyfin_sync_status = "unknown"
         jellyfin_sync_detail = ""
+        jellyfin_user_is_ldap = False
 
         if not admin_client().ready():
             mailu_status = "server not configured"
@@ -46,6 +47,8 @@ def register(app) -> None:
         elif username:
             try:
                 user = admin_client().find_user(username) or {}
+                if isinstance(user, dict):
+                    jellyfin_user_is_ldap = bool(user.get("federationLink"))
                 if not keycloak_email:
                     keycloak_email = str(user.get("email") or "")
 
@@ -82,17 +85,24 @@ def register(app) -> None:
         elif username:
             mailu_username = f"{username}@{settings.MAILU_DOMAIN}"
 
+        if not mailu_app_password and mailu_status == "ready":
+            mailu_status = "needs app password"
+
         if jellyfin_status == "ready":
-            if _tcp_check(
+            ldap_reachable = _tcp_check(
                 settings.JELLYFIN_LDAP_HOST,
                 settings.JELLYFIN_LDAP_PORT,
                 settings.JELLYFIN_LDAP_CHECK_TIMEOUT_SEC,
-            ):
-                jellyfin_sync_status = "ok"
-                jellyfin_sync_detail = "LDAP reachable"
-            else:
+            )
+            if not ldap_reachable:
                 jellyfin_sync_status = "degraded"
                 jellyfin_sync_detail = "LDAP unreachable"
+            elif not jellyfin_user_is_ldap:
+                jellyfin_sync_status = "degraded"
+                jellyfin_sync_detail = "Keycloak user is not LDAP-backed"
+            else:
+                jellyfin_sync_status = "ok"
+                jellyfin_sync_detail = "LDAP-backed (Keycloak is source of truth)"
 
         return jsonify(
             {

@@ -44,7 +44,7 @@
 const sections = [
   {
     title: "Cloud",
-    description: "Files, photos, mail, calendars, and documents — the primary hub for Atlas users.",
+    description: "Your personal cloud hub: files, photos, mail, calendars, and collaborative documents.",
     groups: [
       {
         title: "Nextcloud",
@@ -53,7 +53,7 @@ const sections = [
             name: "Cloud",
             url: "https://cloud.bstein.dev",
             target: "_blank",
-            description: "Your personal cloud storage and productivity suite.",
+            description: "Storage, mail, photos, and office docs — the main Atlas hub.",
           },
         ],
       },
@@ -61,7 +61,7 @@ const sections = [
   },
   {
     title: "Security",
-    description: "Password security, secrets, and account hygiene.",
+    description: "Passwords for humans, secrets for infrastructure.",
     groups: [
       {
         title: "Personal",
@@ -89,16 +89,16 @@ const sections = [
   },
   {
     title: "Communications",
-    description: "Discord-like chat, calls, and rooms — plus Atlas AI chat bots.",
+    description: "Chat rooms, calls, and bots. Element X (mobile) is the recommended client.",
     groups: [
       {
         title: "Chat",
         apps: [
           {
-            name: "Element",
+            name: "Element X",
             url: "https://live.bstein.dev",
             target: "_blank",
-            description: "Matrix chat rooms with voice/video powered by local infra.",
+            description: "Matrix rooms with calls powered by Atlas infra.",
           },
           {
             name: "AI Chat",
@@ -112,7 +112,7 @@ const sections = [
   },
   {
     title: "Streaming",
-    description: "Family media streaming and upload workflows.",
+    description: "Stream media and publish uploads into your library.",
     groups: [
       {
         title: "Media",
@@ -135,7 +135,7 @@ const sections = [
   },
   {
     title: "Dev",
-    description: "Source control, CI, registry, GitOps, and observability.",
+    description: "Build and ship: source control, CI, registry, and GitOps.",
     groups: [
       {
         title: "Source & CI",

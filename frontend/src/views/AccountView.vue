@@ -35,7 +35,7 @@
             <span class="v mono">{{ mailu.smtp }}</span>
           </div>
           <div class="row">
-            <span class="k mono">Username</span>
+            <span class="k mono">Email</span>
             <span class="v mono">{{ mailu.username }}</span>
           </div>
         </div>
@@ -87,13 +87,13 @@
           <h2>Jellyfin</h2>
           <span
             class="pill mono"
-            :class="jellyfin.syncStatus === 'ok' ? 'pill-ok' : jellyfin.syncStatus === 'degraded' ? 'pill-warn' : ''"
+            :class="jellyfin.syncStatus === 'ok' ? 'pill-ok' : jellyfin.syncStatus === 'degraded' ? 'pill-bad' : ''"
           >
             {{
               jellyfin.syncStatus === "ok"
                 ? "in sync"
                 : jellyfin.syncStatus === "degraded"
-                  ? "check sync"
+                  ? "out of sync"
                   : jellyfin.status
             }}
           </span>
