@@ -13,18 +13,32 @@
       <RouterLink to="/" class="nav-link">Home</RouterLink>
       <RouterLink to="/about" class="nav-link">About</RouterLink>
       <a href="https://cloud.bstein.dev" class="nav-link strong" target="_blank" rel="noreferrer">Cloud</a>
-      <a href="https://sso.bstein.dev" class="nav-link" target="_blank" rel="noreferrer">Login</a>
-      <a href="https://sso.bstein.dev/realms/master/protocol/openid-connect/registrations" class="nav-link" target="_blank" rel="noreferrer">Sign Up</a>
-      <a href="https://sso.bstein.dev/realms/master/login-actions/reset-credentials" class="nav-link" target="_blank" rel="noreferrer">Reset</a>
+
+      <template v-if="auth.enabled">
+        <template v-if="auth.authenticated">
+          <RouterLink to="/apps" class="nav-link">Apps</RouterLink>
+          <RouterLink to="/account" class="nav-link">Account</RouterLink>
+          <button class="nav-link button" type="button" @click="doLogout">Logout</button>
+        </template>
+        <template v-else>
+          <button class="nav-link button" type="button" @click="doLogin">Login</button>
+          <RouterLink to="/request-access" class="nav-link">Request Access</RouterLink>
+          <a v-if="auth.resetUrl" :href="auth.resetUrl" class="nav-link" target="_blank" rel="noreferrer">Reset Password</a>
+        </template>
+      </template>
     </nav>
   </header>
 </template>
 
 <script setup>
 import { useRouter, RouterLink } from "vue-router";
+import { auth, login, logout } from "@/auth";
 
 const router = useRouter();
 const goAbout = () => router.push("/about");
+
+const doLogin = () => login();
+const doLogout = () => logout();
 </script>
 
 <style scoped>
@@ -93,6 +107,11 @@ const goAbout = () => router.push("/about");
   padding: 8px 10px;
   border-radius: 10px;
   border: 1px solid transparent;
+}
+
+.button {
+  background: transparent;
+  cursor: pointer;
 }
 
 .nav-link.strong {

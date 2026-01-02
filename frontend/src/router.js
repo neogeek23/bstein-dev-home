@@ -4,6 +4,9 @@ import AboutView from "./views/AboutView.vue";
 import AiView from "./views/AiView.vue";
 import AiPlanView from "./views/AiPlanView.vue";
 import MoneroView from "./views/MoneroView.vue";
+import AppsView from "./views/AppsView.vue";
+import AccountView from "./views/AccountView.vue";
+import RequestAccessView from "./views/RequestAccessView.vue";
 
 export default createRouter({
   history: createWebHistory(),
@@ -14,5 +17,8 @@ export default createRouter({
     { path: "/ai/chat", name: "ai-chat", component: AiView },
     { path: "/ai/roadmap", name: "ai-roadmap", component: AiPlanView },
     { path: "/monero", name: "monero", component: MoneroView },
+    { path: "/apps", name: "apps", component: AppsView },
+    { path: "/account", name: "account", component: AccountView },
+    { path: "/request-access", name: "request-access", component: RequestAccessView },
   ],
 });
