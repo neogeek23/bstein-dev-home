@@ -219,11 +219,14 @@ async function refreshOverview() {
   mailu.error = "";
   jellyfin.error = "";
   try {
-    const resp = await authFetch("/api/account/overview", { headers: { Accept: "application/json" } });
+    const resp = await authFetch("/api/account/overview", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
     if (!resp.ok) throw new Error(`status ${resp.status}`);
     const data = await resp.json();
     mailu.status = data.mailu?.status || "ready";
-    mailu.username = data.mailu?.username || auth.username;
+    mailu.username = data.mailu?.username || auth.email || auth.username;
     mailu.currentPassword = data.mailu?.app_password || "";
     jellyfin.status = data.jellyfin?.status || "ready";
     jellyfin.username = data.jellyfin?.username || auth.username;
@@ -239,7 +242,10 @@ async function refreshAdminRequests() {
   admin.error = "";
   admin.loading = true;
   try {
-    const resp = await authFetch("/api/admin/access/requests", { headers: { Accept: "application/json" } });
+    const resp = await authFetch("/api/admin/access/requests", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
     if (resp.status === 403) {
       admin.enabled = false;
       admin.requests = [];
@@ -267,9 +273,22 @@ async function rotateMailu() {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
     mailu.newPassword = data.password || "";
-    mailu.currentPassword = mailu.newPassword;
-    mailu.revealPassword = true;
-    mailu.status = "updated";
+    if (mailu.newPassword) {
+      mailu.currentPassword = mailu.newPassword;
+      mailu.revealPassword = true;
+    }
+    const syncEnabled = Boolean(data.sync_enabled);
+    const syncOk = Boolean(data.sync_ok);
+    const syncError = data.sync_error || "";
+    if (!syncEnabled) {
+      mailu.status = "updated";
+      mailu.error = "Mail sync is not configured; password may not take effect until an admin sync runs.";
+    } else if (!syncOk) {
+      mailu.status = "sync pending";
+      mailu.error = syncError || "Mail sync did not confirm success yet. Try again in a moment.";
+    } else {
+      mailu.status = "updated";
+    }
   } catch (err) {
     mailu.error = err.message || "Rotation failed";
   } finally {

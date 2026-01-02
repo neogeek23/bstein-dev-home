@@ -47,15 +47,19 @@ def register(app) -> None:
             return jsonify({"error": "server not configured"}), 503
 
         ip = _client_ip()
+        username, email, note = _extract_request_payload()
+
+        rate_key = ip
+        if username:
+            rate_key = f"{ip}:{username}"
         if not rate_limit_allow(
-            ip,
+            rate_key,
             key="access_request_submit",
             limit=settings.ACCESS_REQUEST_SUBMIT_RATE_LIMIT,
             window_sec=settings.ACCESS_REQUEST_SUBMIT_RATE_WINDOW_SEC,
         ):
             return jsonify({"error": "rate limited"}), 429
 
-        username, email, note = _extract_request_payload()
         if not username:
             return jsonify({"error": "username is required"}), 400
 
@@ -135,6 +139,15 @@ def register(app) -> None:
         code = (payload.get("request_code") or payload.get("code") or "").strip()
         if not code:
             return jsonify({"error": "request_code is required"}), 400
+
+        # Additional per-code limiter to avoid global NAT rate-limit blowups.
+        if not rate_limit_allow(
+            f"{ip}:{code}",
+            key="access_request_status_code",
+            limit=max(20, settings.ACCESS_REQUEST_STATUS_RATE_LIMIT),
+            window_sec=settings.ACCESS_REQUEST_STATUS_RATE_WINDOW_SEC,
+        ):
+            return jsonify({"error": "rate limited"}), 429
 
         try:
             with connect() as conn:

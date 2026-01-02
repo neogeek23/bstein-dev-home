@@ -148,6 +148,7 @@ async function submit() {
     const resp = await fetch("/api/access/request", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      cache: "no-store",
       body: JSON.stringify({
         username: form.username.trim(),
         email: form.email.trim(),
@@ -200,6 +201,7 @@ async function checkStatus() {
     const resp = await fetch("/api/access/request/status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      cache: "no-store",
       body: JSON.stringify({ request_code: statusForm.request_code.trim() }),
     });
     const data = await resp.json().catch(() => ({}));
@@ -208,6 +210,8 @@ async function checkStatus() {
     onboardingUrl.value = data.onboarding_url || "";
   } catch (err) {
     error.value = err.message || "Failed to check status";
+    status.value = "unknown";
+    onboardingUrl.value = "";
   } finally {
     checking.value = false;
   }

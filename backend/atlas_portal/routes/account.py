@@ -22,37 +22,48 @@ def register(app) -> None:
         username = g.keycloak_username
         keycloak_email = g.keycloak_email or ""
         mailu_app_password = ""
-
-        if admin_client().ready() and username:
-            try:
-                user = admin_client().find_user(username) or {}
-                user_id = user.get("id") or ""
-                if user_id:
-                    full = admin_client().get_user(str(user_id))
-                    if not keycloak_email:
-                        keycloak_email = str(full.get("email") or "")
-                    attrs = full.get("attributes") or {}
-                    if isinstance(attrs, dict):
-                        raw_pw = attrs.get("mailu_app_password")
-                        if isinstance(raw_pw, list) and raw_pw:
-                            mailu_app_password = str(raw_pw[0])
-                        elif isinstance(raw_pw, str):
-                            mailu_app_password = raw_pw
-            except Exception:
-                pass
-
-        mailu_username = ""
-        if keycloak_email and keycloak_email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
-            mailu_username = keycloak_email
-        elif username:
-            mailu_username = f"{username}@{settings.MAILU_DOMAIN}"
-
         mailu_status = "ready"
         jellyfin_status = "ready"
 
         if not admin_client().ready():
             mailu_status = "server not configured"
             jellyfin_status = "server not configured"
+        elif username:
+            try:
+                user = admin_client().find_user(username) or {}
+                if not keycloak_email:
+                    keycloak_email = str(user.get("email") or "")
+
+                attrs = user.get("attributes") if isinstance(user, dict) else None
+                if isinstance(attrs, dict):
+                    raw_pw = attrs.get("mailu_app_password")
+                    if isinstance(raw_pw, list) and raw_pw:
+                        mailu_app_password = str(raw_pw[0])
+                    elif isinstance(raw_pw, str) and raw_pw:
+                        mailu_app_password = raw_pw
+
+                user_id = user.get("id") if isinstance(user, dict) else None
+                if user_id and (not keycloak_email or not mailu_app_password):
+                    full = admin_client().get_user(str(user_id))
+                    if not keycloak_email:
+                        keycloak_email = str(full.get("email") or "")
+                    if not mailu_app_password:
+                        attrs = full.get("attributes") or {}
+                        if isinstance(attrs, dict):
+                            raw_pw = attrs.get("mailu_app_password")
+                            if isinstance(raw_pw, list) and raw_pw:
+                                mailu_app_password = str(raw_pw[0])
+                            elif isinstance(raw_pw, str) and raw_pw:
+                                mailu_app_password = raw_pw
+            except Exception:
+                mailu_status = "keycloak admin error"
+                jellyfin_status = "keycloak admin error"
+
+        mailu_username = ""
+        if keycloak_email and keycloak_email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
+            mailu_username = keycloak_email
+        elif username:
+            mailu_username = f"{username}@{settings.MAILU_DOMAIN}"
 
         return jsonify(
             {
@@ -81,9 +92,10 @@ def register(app) -> None:
         except Exception:
             return jsonify({"error": "failed to update mail password"}), 502
 
+        sync_enabled = bool(settings.MAILU_SYNC_URL)
         sync_ok = False
         sync_error = ""
-        if settings.MAILU_SYNC_URL:
+        if sync_enabled:
             try:
                 with httpx.Client(timeout=30) as client:
                     resp = client.post(
@@ -96,4 +108,11 @@ def register(app) -> None:
             except Exception:
                 sync_error = "sync request failed"
 
-        return jsonify({"password": password, "sync_ok": sync_ok, "sync_error": sync_error})
+        return jsonify(
+            {
+                "password": password,
+                "sync_enabled": sync_enabled,
+                "sync_ok": sync_ok,
+                "sync_error": sync_error,
+            }
+        )
