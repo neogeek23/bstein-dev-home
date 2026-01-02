@@ -412,6 +412,14 @@ async function copy(key, text) {
   margin-bottom: 12px;
 }
 
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 .eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.08em;

@@ -9,6 +9,7 @@ from . import settings
 from .db import connect
 from .keycloak import admin_client
 from .utils import random_password
+from .vaultwarden import invite_user
 
 
 MAILU_APP_PASSWORD_ATTR = "mailu_app_password"
@@ -18,6 +19,7 @@ REQUIRED_PROVISION_TASKS: tuple[str, ...] = (
     "keycloak_groups",
     "mailu_app_password",
     "mailu_sync",
+    "vaultwarden_invite",
 )
 
 
@@ -194,6 +196,27 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                 _upsert_task(conn, request_code, "mailu_sync", "ok", None)
         except Exception:
             _upsert_task(conn, request_code, "mailu_sync", "error", "failed to sync mailu")
+
+        # Task: ensure Vaultwarden account exists (invite flow)
+        try:
+            if user_id:
+                full = admin_client().get_user(user_id)
+                keycloak_email = str(full.get("email") or "")
+                email = ""
+                if keycloak_email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
+                    email = keycloak_email
+                else:
+                    email = f"{username}@{settings.MAILU_DOMAIN}"
+
+                result = invite_user(email)
+                if result.ok:
+                    _upsert_task(conn, request_code, "vaultwarden_invite", "ok", result.status)
+                else:
+                    _upsert_task(conn, request_code, "vaultwarden_invite", "error", result.detail or result.status)
+            else:
+                raise RuntimeError("missing user id")
+        except Exception:
+            _upsert_task(conn, request_code, "vaultwarden_invite", "error", "failed to provision vaultwarden")
 
         # If everything is OK, advance to awaiting_onboarding.
         if _all_tasks_ok(conn, request_code, required_tasks):

@@ -74,10 +74,10 @@ def register(app) -> None:
                             elif isinstance(raw_pw, str) and raw_pw:
                                 mailu_app_password = raw_pw
             except Exception:
-                mailu_status = "keycloak admin error"
-                jellyfin_status = "keycloak admin error"
+                mailu_status = "unavailable"
+                jellyfin_status = "unavailable"
                 jellyfin_sync_status = "unknown"
-                jellyfin_sync_detail = "keycloak admin error"
+                jellyfin_sync_detail = "unavailable"
 
         mailu_username = ""
         if keycloak_email and keycloak_email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
