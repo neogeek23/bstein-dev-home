@@ -15,8 +15,9 @@
       </div>
     </section>
 
-    <section v-if="auth.ready && auth.authenticated" class="grid two">
-      <div class="card module">
+    <section v-if="auth.ready && auth.authenticated">
+      <div class="grid two">
+        <div class="card module">
         <div class="module-head">
           <h2>Mail</h2>
           <span class="pill mono">{{ mailu.status }}</span>
@@ -59,7 +60,7 @@
         </div>
       </div>
 
-      <div class="card module">
+        <div class="card module">
         <div class="module-head">
           <h2>Jellyfin</h2>
           <span class="pill mono">{{ jellyfin.status }}</span>
@@ -92,6 +93,43 @@
         </div>
         <div v-if="jellyfin.error" class="error-box">
           <div class="mono">{{ jellyfin.error }}</div>
+        </div>
+      </div>
+      </div>
+
+      <div v-if="admin.enabled" class="card module admin">
+        <div class="module-head">
+          <h2>Admin Approvals</h2>
+          <span class="pill mono">{{ admin.loading ? "loading..." : `${admin.requests.length} pending` }}</span>
+        </div>
+        <p class="muted">Approve or deny pending access requests.</p>
+
+        <div v-if="admin.error" class="error-box">
+          <div class="mono">{{ admin.error }}</div>
+        </div>
+
+        <div v-if="!admin.loading && admin.requests.length === 0" class="muted">No pending requests.</div>
+
+        <div v-else class="requests">
+          <div class="req-head mono">
+            <span>User</span>
+            <span>Email</span>
+            <span>Note</span>
+            <span></span>
+          </div>
+          <div v-for="req in admin.requests" :key="req.username" class="req-row">
+            <div class="mono">{{ req.username }}</div>
+            <div class="mono">{{ req.email }}</div>
+            <div class="note">{{ req.note }}</div>
+            <div class="req-actions">
+              <button class="primary" type="button" :disabled="admin.acting[req.username]" @click="approve(req.username)">
+                approve
+              </button>
+              <button class="pill mono" type="button" :disabled="admin.acting[req.username]" @click="deny(req.username)">
+                deny
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -128,6 +166,14 @@ const jellyfin = reactive({
   error: "",
 });
 
+const admin = reactive({
+  enabled: false,
+  loading: false,
+  requests: [],
+  error: "",
+  acting: {},
+});
+
 const doLogin = () => login("/account");
 
 onMounted(async () => {
@@ -138,6 +184,7 @@ onMounted(async () => {
   }
 
   await refreshOverview();
+  await refreshAdminRequests();
 });
 
 async function refreshOverview() {
@@ -154,6 +201,29 @@ async function refreshOverview() {
     jellyfin.status = "unavailable";
     mailu.error = "Failed to load account status.";
     jellyfin.error = "Failed to load account status.";
+  }
+}
+
+async function refreshAdminRequests() {
+  admin.error = "";
+  admin.loading = true;
+  try {
+    const resp = await authFetch("/api/admin/access/requests", { headers: { Accept: "application/json" } });
+    if (resp.status === 403) {
+      admin.enabled = false;
+      admin.requests = [];
+      return;
+    }
+    if (!resp.ok) throw new Error(`status ${resp.status}`);
+    const data = await resp.json();
+    admin.enabled = true;
+    admin.requests = Array.isArray(data.requests) ? data.requests : [];
+  } catch (err) {
+    admin.enabled = false;
+    admin.requests = [];
+    admin.error = err.message || "Failed to load access requests.";
+  } finally {
+    admin.loading = false;
   }
 }
 
@@ -188,6 +258,40 @@ async function rotateJellyfin() {
     jellyfin.error = err.message || "Rotation failed";
   } finally {
     jellyfin.rotating = false;
+  }
+}
+
+async function approve(username) {
+  admin.error = "";
+  admin.acting[username] = true;
+  try {
+    const resp = await authFetch(`/api/admin/access/requests/${encodeURIComponent(username)}/approve`, { method: "POST" });
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data.error || `status ${resp.status}`);
+    }
+    await refreshAdminRequests();
+  } catch (err) {
+    admin.error = err.message || "Approve failed";
+  } finally {
+    admin.acting[username] = false;
+  }
+}
+
+async function deny(username) {
+  admin.error = "";
+  admin.acting[username] = true;
+  try {
+    const resp = await authFetch(`/api/admin/access/requests/${encodeURIComponent(username)}/deny`, { method: "POST" });
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data.error || `status ${resp.status}`);
+    }
+    await refreshAdminRequests();
+  } catch (err) {
+    admin.error = err.message || "Deny failed";
+  } finally {
+    admin.acting[username] = false;
   }
 }
 
@@ -355,6 +459,70 @@ button.primary {
 @media (max-width: 820px) {
   .grid.two {
     grid-template-columns: 1fr;
+  }
+}
+
+.admin {
+  margin-top: 12px;
+}
+
+.requests {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.req-head {
+  display: grid;
+  grid-template-columns: 160px 220px 1fr 140px;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.req-row {
+  display: grid;
+  grid-template-columns: 160px 220px 1fr 140px;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+.note {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.req-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .req-head {
+    display: none;
+  }
+
+  .req-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    align-items: start;
+  }
+
+  .note {
+    white-space: normal;
+  }
+
+  .req-actions {
+    justify-content: flex-start;
   }
 }
 </style>
