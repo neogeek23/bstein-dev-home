@@ -58,6 +58,7 @@ export async function initAuth() {
         pkceMethod: "S256",
         silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
         checkLoginIframe: true,
+        scope: "openid profile email",
       });
 
       auth.authenticated = authenticated;
@@ -103,4 +104,3 @@ export async function authFetch(url, options = {}) {
   if (auth.token) headers.set("Authorization", `Bearer ${auth.token}`);
   return fetch(url, { ...options, headers });
 }
-

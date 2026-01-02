@@ -28,6 +28,16 @@ def _random_request_code(username: str) -> str:
     return f"{username}~{suffix}"
 
 
+def _client_ip() -> str:
+    xff = (request.headers.get("X-Forwarded-For") or "").strip()
+    if xff:
+        return xff.split(",", 1)[0].strip() or "unknown"
+    x_real_ip = (request.headers.get("X-Real-IP") or "").strip()
+    if x_real_ip:
+        return x_real_ip
+    return request.remote_addr or "unknown"
+
+
 def register(app) -> None:
     @app.route("/api/access/request", methods=["POST"])
     def request_access() -> Any:
@@ -36,7 +46,7 @@ def register(app) -> None:
         if not configured():
             return jsonify({"error": "server not configured"}), 503
 
-        ip = request.remote_addr or "unknown"
+        ip = _client_ip()
         if not rate_limit_allow(
             ip,
             key="access_request_submit",
@@ -112,7 +122,7 @@ def register(app) -> None:
         if not configured():
             return jsonify({"error": "server not configured"}), 503
 
-        ip = request.remote_addr or "unknown"
+        ip = _client_ip()
         if not rate_limit_allow(
             ip,
             key="access_request_status",

@@ -33,9 +33,11 @@ def register(app) -> None:
                         keycloak_email = str(full.get("email") or "")
                     attrs = full.get("attributes") or {}
                     if isinstance(attrs, dict):
-                        values = attrs.get("mailu_app_password") or []
-                        if isinstance(values, list) and values:
-                            mailu_app_password = str(values[0])
+                        raw_pw = attrs.get("mailu_app_password")
+                        if isinstance(raw_pw, list) and raw_pw:
+                            mailu_app_password = str(raw_pw[0])
+                        elif isinstance(raw_pw, str):
+                            mailu_app_password = raw_pw
             except Exception:
                 pass
 
