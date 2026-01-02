@@ -53,6 +53,8 @@ ACCOUNT_ALLOWED_GROUPS = [
     if g.strip()
 ]
 
+PORTAL_DATABASE_URL = os.getenv("PORTAL_DATABASE_URL", "").strip()
+
 PORTAL_ADMIN_USERS = [u.strip() for u in os.getenv("PORTAL_ADMIN_USERS", "bstein").split(",") if u.strip()]
 PORTAL_ADMIN_GROUPS = [g.strip() for g in os.getenv("PORTAL_ADMIN_GROUPS", "admin").split(",") if g.strip()]
 
@@ -67,4 +69,3 @@ MAILU_SYNC_URL = os.getenv(
 ).rstrip("/")
 
 JELLYFIN_SYNC_URL = os.getenv("JELLYFIN_SYNC_URL", "").rstrip("/")
-

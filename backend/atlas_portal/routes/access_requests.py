@@ -3,11 +3,13 @@ from __future__ import annotations
 import re
 import secrets
 import string
-import time
 from typing import Any
 
 from flask import jsonify, request
 
+import psycopg
+
+from ..db import connect, configured
 from ..keycloak import admin_client
 from ..rate_limit import rate_limit_allow
 from .. import settings
@@ -31,7 +33,7 @@ def register(app) -> None:
     def request_access() -> Any:
         if not settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
-        if not admin_client().ready():
+        if not configured():
             return jsonify({"error": "server not configured"}), 503
 
         ip = request.remote_addr or "unknown"
@@ -49,35 +51,60 @@ def register(app) -> None:
         if email and "@" not in email:
             return jsonify({"error": "invalid email"}), 400
 
-        if admin_client().find_user(username):
+        if admin_client().ready() and admin_client().find_user(username):
             return jsonify({"error": "username already exists"}), 409
 
-        request_code = _random_request_code(username)
-        attrs: dict[str, Any] = {
-            "access_request_code": [request_code],
-            "access_request_status": ["pending"],
-            "access_request_note": [note] if note else [""],
-            "access_request_created_at": [str(int(time.time()))],
-            "access_request_contact_email": [email] if email else [""],
-        }
-
-        user_payload: dict[str, Any] = {"username": username, "enabled": False, "attributes": attrs}
-        if email:
-            user_payload["email"] = email
-            user_payload["emailVerified"] = False
-
         try:
-            user_id = admin_client().create_user(user_payload)
+            with connect() as conn:
+                existing = conn.execute(
+                    """
+                    SELECT request_code, status
+                    FROM access_requests
+                    WHERE username = %s AND status = 'pending'
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (username,),
+                ).fetchone()
+                if existing:
+                    return jsonify({"ok": True, "request_code": existing["request_code"], "status": existing["status"]})
+
+                request_code = _random_request_code(username)
+                try:
+                    conn.execute(
+                        """
+                        INSERT INTO access_requests
+                          (request_code, username, contact_email, note, status)
+                        VALUES
+                          (%s, %s, %s, %s, 'pending')
+                        """,
+                        (request_code, username, email or None, note or None),
+                    )
+                except psycopg.errors.UniqueViolation:
+                    conn.rollback()
+                    existing = conn.execute(
+                        """
+                        SELECT request_code, status
+                        FROM access_requests
+                        WHERE username = %s AND status = 'pending'
+                        ORDER BY created_at DESC
+                        LIMIT 1
+                        """,
+                        (username,),
+                    ).fetchone()
+                    if not existing:
+                        raise
+                    return jsonify({"ok": True, "request_code": existing["request_code"], "status": existing["status"]})
         except Exception:
             return jsonify({"error": "failed to submit request"}), 502
 
-        return jsonify({"ok": True, "id": user_id, "request_code": request_code})
+        return jsonify({"ok": True, "request_code": request_code})
 
     @app.route("/api/access/request/status", methods=["POST"])
     def request_access_status() -> Any:
         if not settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
-        if not admin_client().ready():
+        if not configured():
             return jsonify({"error": "server not configured"}), 503
 
         ip = request.remote_addr or "unknown"
@@ -89,31 +116,14 @@ def register(app) -> None:
         if not code:
             return jsonify({"error": "request_code is required"}), 400
 
-        username = (payload.get("username") or "").strip()
-        if not username:
-            if "~" not in code:
-                return jsonify({"error": "invalid request code"}), 400
-            username = code.split("~", 1)[0].strip()
-        if not username:
-            return jsonify({"error": "invalid request code"}), 400
-
-        user = admin_client().find_user(username)
-        if not user:
-            return jsonify({"error": "not found"}), 404
-
-        attrs = user.get("attributes") or {}
-        if not isinstance(attrs, dict):
-            return jsonify({"error": "not found"}), 404
-
-        stored = attrs.get("access_request_code") or [""]
-        stored_code = stored[0] if isinstance(stored, list) and stored else (stored if isinstance(stored, str) else "")
-        if stored_code != code:
-            return jsonify({"error": "not found"}), 404
-
-        status = attrs.get("access_request_status") or [""]
-        status_value = (
-            status[0] if isinstance(status, list) and status else (status if isinstance(status, str) else "")
-        )
-
-        return jsonify({"ok": True, "status": status_value or "unknown"})
-
+        try:
+            with connect() as conn:
+                row = conn.execute(
+                    "SELECT status FROM access_requests WHERE request_code = %s",
+                    (code,),
+                ).fetchone()
+                if not row:
+                    return jsonify({"error": "not found"}), 404
+                return jsonify({"ok": True, "status": row["status"] or "unknown"})
+        except Exception:
+            return jsonify({"error": "failed to load status"}), 502

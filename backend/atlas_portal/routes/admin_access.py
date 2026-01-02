@@ -1,49 +1,11 @@
 from __future__ import annotations
 
-import time
 from typing import Any
 
-from flask import jsonify, request
-import httpx
+from flask import jsonify, g
 
-from .. import settings
-from ..keycloak import admin_client, require_auth, require_portal_admin
-
-
-def _kc_admin_list_pending_requests(limit: int = 100) -> list[dict[str, Any]]:
-    def is_pending(user: dict[str, Any]) -> bool:
-        attrs = user.get("attributes") or {}
-        if not isinstance(attrs, dict):
-            return False
-        status = attrs.get("access_request_status")
-        if isinstance(status, list) and status:
-            return str(status[0]) == "pending"
-        if isinstance(status, str):
-            return status == "pending"
-        return False
-
-    url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/users"
-
-    candidates: list[dict[str, Any]] = []
-    for params in (
-        {"max": str(limit), "enabled": "false", "q": "access_request_status:pending"},
-        {"max": str(limit), "enabled": "false"},
-        {"max": str(limit)},
-    ):
-        try:
-            with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
-                resp = client.get(url, params=params, headers=admin_client().headers())
-                resp.raise_for_status()
-                users = resp.json()
-                if not isinstance(users, list):
-                    continue
-                candidates = [u for u in users if isinstance(u, dict)]
-                break
-        except httpx.HTTPStatusError:
-            continue
-
-    pending = [u for u in candidates if is_pending(u)]
-    return pending[:limit]
+from ..db import connect, configured
+from ..keycloak import require_auth, require_portal_admin
 
 
 def register(app) -> None:
@@ -53,27 +15,33 @@ def register(app) -> None:
         ok, resp = require_portal_admin()
         if not ok:
             return resp
-        if not admin_client().ready():
+        if not configured():
             return jsonify({"error": "server not configured"}), 503
 
         try:
-            items = _kc_admin_list_pending_requests()
+            with connect() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT request_code, username, contact_email, note, status, created_at
+                    FROM access_requests
+                    WHERE status = 'pending'
+                    ORDER BY created_at ASC
+                    LIMIT 200
+                    """
+                ).fetchall()
         except Exception:
             return jsonify({"error": "failed to load requests"}), 502
 
         output: list[dict[str, Any]] = []
-        for user in items:
-            attrs = user.get("attributes") or {}
-            if not isinstance(attrs, dict):
-                attrs = {}
+        for row in rows:
             output.append(
                 {
-                    "id": user.get("id") or "",
-                    "username": user.get("username") or "",
-                    "email": user.get("email") or "",
-                    "request_code": (attrs.get("access_request_code") or [""])[0],
-                    "created_at": (attrs.get("access_request_created_at") or [""])[0],
-                    "note": (attrs.get("access_request_note") or [""])[0],
+                    "id": row["request_code"],
+                    "username": row["username"],
+                    "email": row.get("contact_email") or "",
+                    "request_code": row["request_code"],
+                    "created_at": (row.get("created_at").isoformat() if row.get("created_at") else ""),
+                    "note": row.get("note") or "",
                 }
             )
         return jsonify({"requests": output})
@@ -84,43 +52,27 @@ def register(app) -> None:
         ok, resp = require_portal_admin()
         if not ok:
             return resp
-        if not admin_client().ready():
+        if not configured():
             return jsonify({"error": "server not configured"}), 503
 
-        user = admin_client().find_user(username)
-        if not user:
-            return jsonify({"error": "user not found"}), 404
-        user_id = user.get("id") or ""
-        if not user_id:
-            return jsonify({"error": "user id missing"}), 502
-
-        full = admin_client().get_user(user_id)
-        full["enabled"] = True
-        attrs = full.get("attributes") or {}
-        if not isinstance(attrs, dict):
-            attrs = {}
-        attrs["access_request_status"] = ["approved"]
-        attrs["access_request_approved_at"] = [str(int(time.time()))]
-        full["attributes"] = attrs
+        decided_by = getattr(g, "keycloak_username", "") or ""
         try:
-            admin_client().update_user(user_id, full)
+            with connect() as conn:
+                row = conn.execute(
+                    """
+                    UPDATE access_requests
+                    SET status = 'approved', decided_at = NOW(), decided_by = %s
+                    WHERE username = %s AND status = 'pending'
+                    RETURNING request_code
+                    """,
+                    (decided_by or None, username),
+                ).fetchone()
         except Exception:
-            return jsonify({"error": "failed to enable user"}), 502
+            return jsonify({"error": "failed to approve request"}), 502
 
-        group_id = admin_client().get_group_id("dev")
-        if group_id:
-            try:
-                admin_client().add_user_to_group(user_id, group_id)
-            except Exception:
-                pass
-
-        if (full.get("email") or "").strip():
-            try:
-                admin_client().execute_actions_email(user_id, ["UPDATE_PASSWORD"], request.host_url.rstrip("/") + "/")
-            except Exception:
-                pass
-
-        return jsonify({"ok": True})
+        if not row:
+            return jsonify({"ok": True, "request_code": ""})
+        return jsonify({"ok": True, "request_code": row["request_code"]})
 
     @app.route("/api/admin/access/requests/<username>/deny", methods=["POST"])
     @require_auth
@@ -128,27 +80,24 @@ def register(app) -> None:
         ok, resp = require_portal_admin()
         if not ok:
             return resp
-        if not admin_client().ready():
+        if not configured():
             return jsonify({"error": "server not configured"}), 503
 
-        user = admin_client().find_user(username)
-        if not user:
-            return jsonify({"ok": True})
-        user_id = user.get("id") or ""
-        if not user_id:
-            return jsonify({"error": "user id missing"}), 502
-
-        full = admin_client().get_user(user_id)
-        full["enabled"] = False
-        attrs = full.get("attributes") or {}
-        if not isinstance(attrs, dict):
-            attrs = {}
-        attrs["access_request_status"] = ["denied"]
-        attrs["access_request_denied_at"] = [str(int(time.time()))]
-        full["attributes"] = attrs
+        decided_by = getattr(g, "keycloak_username", "") or ""
         try:
-            admin_client().update_user(user_id, full)
+            with connect() as conn:
+                row = conn.execute(
+                    """
+                    UPDATE access_requests
+                    SET status = 'denied', decided_at = NOW(), decided_by = %s
+                    WHERE username = %s AND status = 'pending'
+                    RETURNING request_code
+                    """,
+                    (decided_by or None, username),
+                ).fetchone()
         except Exception:
-            return jsonify({"error": "failed to deny user"}), 502
+            return jsonify({"error": "failed to deny request"}), 502
 
-        return jsonify({"ok": True})
+        if not row:
+            return jsonify({"ok": True, "request_code": ""})
+        return jsonify({"ok": True, "request_code": row["request_code"]})
