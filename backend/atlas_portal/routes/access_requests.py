@@ -39,6 +39,7 @@ def _client_ip() -> str:
 
 
 ONBOARDING_STEPS: tuple[str, ...] = (
+    "keycloak_password_changed",
     "vaultwarden_master_password",
     "element_recovery_key",
     "element_recovery_key_stored",
@@ -223,7 +224,7 @@ def register(app) -> None:
                     "status": status,
                     "username": row.get("username") or "",
                 }
-                if status in {"accounts_building", "awaiting_onboarding", "ready"}:
+                if status in {"awaiting_onboarding", "ready"}:
                     response["onboarding_url"] = f"/onboarding?code={code}"
                 if status in {"awaiting_onboarding", "ready"}:
                     completed = sorted(_fetch_completed_onboarding_steps(conn, code))

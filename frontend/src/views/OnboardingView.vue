@@ -23,6 +23,13 @@
         </button>
       </div>
 
+      <div v-if="requestUsername" class="status-meta">
+        <div class="meta-row">
+          <span class="label mono">Username</span>
+          <span class="value mono">{{ requestUsername }}</span>
+        </div>
+      </div>
+
       <div v-if="status === 'pending'" class="steps">
         <h3>Awaiting approval</h3>
         <p class="muted">An Atlas admin has to approve this request before an account can be provisioned.</p>
@@ -53,6 +60,22 @@
         </div>
 
         <ul class="checklist">
+          <li class="check-item">
+            <label>
+              <input
+                type="checkbox"
+                :checked="isStepDone('keycloak_password_changed')"
+                :disabled="!auth.authenticated || loading"
+                @change="toggleStep('keycloak_password_changed', $event)"
+              />
+              <span>Change your Keycloak password</span>
+            </label>
+            <p class="muted">
+              Set a strong account password in Keycloak. Use the
+              <a href="https://sso.bstein.dev/realms/atlas/account" target="_blank" rel="noreferrer">account console</a>.
+            </p>
+          </li>
+
           <li class="check-item">
             <label>
               <input
@@ -127,6 +150,7 @@ import { auth, authFetch, login } from "../auth";
 const route = useRoute();
 
 const requestCode = ref("");
+const requestUsername = ref("");
 const status = ref("");
 const loading = ref(false);
 const error = ref("");
@@ -170,6 +194,7 @@ async function check() {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     status.value = data.status || "unknown";
+    requestUsername.value = data.username || "";
     onboarding.value = data.onboarding || { required_steps: [], completed_steps: [] };
   } catch (err) {
     error.value = err.message || "Failed to check status";
@@ -262,6 +287,29 @@ h1 {
   display: flex;
   gap: 10px;
   margin-top: 12px;
+}
+
+.status-meta {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.meta-row .label {
+  color: var(--text-muted);
+}
+
+.meta-row .value {
+  color: var(--text-strong);
 }
 
 .input {

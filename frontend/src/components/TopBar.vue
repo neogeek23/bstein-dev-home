@@ -12,7 +12,6 @@
     <nav class="links">
       <RouterLink to="/" class="nav-link">Home</RouterLink>
       <RouterLink to="/about" class="nav-link">About</RouterLink>
-      <a href="https://cloud.bstein.dev" class="nav-link strong" target="_blank" rel="noreferrer">Cloud</a>
 
       <template v-if="auth.enabled">
         <template v-if="auth.authenticated">
