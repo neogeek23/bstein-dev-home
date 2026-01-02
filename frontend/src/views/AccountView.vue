@@ -85,7 +85,18 @@
         <div class="card module">
         <div class="module-head">
           <h2>Jellyfin</h2>
-          <span class="pill mono">{{ jellyfin.status }}</span>
+          <span
+            class="pill mono"
+            :class="jellyfin.syncStatus === 'ok' ? 'pill-ok' : jellyfin.syncStatus === 'degraded' ? 'pill-warn' : ''"
+          >
+            {{
+              jellyfin.syncStatus === "ok"
+                ? "in sync"
+                : jellyfin.syncStatus === "degraded"
+                  ? "check sync"
+                  : jellyfin.status
+            }}
+          </span>
         </div>
         <p class="muted">
           Jellyfin authentication is backed by LDAP (Keycloak is the source of truth). Use your Keycloak username and
@@ -101,6 +112,7 @@
             <span class="v mono">{{ jellyfin.username }}</span>
           </div>
         </div>
+        <div v-if="jellyfin.syncDetail" class="hint mono">{{ jellyfin.syncDetail }}</div>
         <div v-if="jellyfin.error" class="error-box">
           <div class="mono">{{ jellyfin.error }}</div>
         </div>
@@ -173,6 +185,8 @@ const mailu = reactive({
 const jellyfin = reactive({
   status: "loading",
   username: "",
+  syncStatus: "",
+  syncDetail: "",
   error: "",
 });
 
@@ -230,9 +244,13 @@ async function refreshOverview() {
     mailu.currentPassword = data.mailu?.app_password || "";
     jellyfin.status = data.jellyfin?.status || "ready";
     jellyfin.username = data.jellyfin?.username || auth.username;
+    jellyfin.syncStatus = data.jellyfin?.sync_status || "";
+    jellyfin.syncDetail = data.jellyfin?.sync_detail || "";
   } catch (err) {
     mailu.status = "unavailable";
     jellyfin.status = "unavailable";
+    jellyfin.syncStatus = "";
+    jellyfin.syncDetail = "";
     mailu.error = "Failed to load account status.";
     jellyfin.error = "Failed to load account status.";
   }

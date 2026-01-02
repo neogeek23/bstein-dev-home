@@ -29,6 +29,16 @@
   font-size: 13px;
 }
 
+.pill-ok {
+  border-color: rgba(120, 255, 160, 0.35);
+  color: rgba(170, 255, 215, 0.92);
+}
+
+.pill-warn {
+  border-color: rgba(255, 220, 120, 0.35);
+  color: rgba(255, 230, 170, 0.92);
+}
+
 .card {
   background: var(--bg-panel);
   border: 1px solid var(--border);

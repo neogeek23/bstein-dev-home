@@ -196,13 +196,21 @@ async function copyRequestCode() {
 async function checkStatus() {
   if (checking.value) return;
   error.value = "";
+  const trimmed = statusForm.request_code.trim();
+  if (!trimmed) return;
+  if (!trimmed.includes("~")) {
+    error.value = "Request code should look like username~XXXXXXXXXX. Copy it from the submit step.";
+    status.value = "unknown";
+    onboardingUrl.value = "";
+    return;
+  }
   checking.value = true;
   try {
     const resp = await fetch("/api/access/request/status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
-      body: JSON.stringify({ request_code: statusForm.request_code.trim() }),
+      body: JSON.stringify({ request_code: trimmed }),
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);

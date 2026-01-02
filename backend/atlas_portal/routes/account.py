@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import socket
 import time
 from typing import Any
 
@@ -9,6 +10,16 @@ from flask import jsonify, g
 from .. import settings
 from ..keycloak import admin_client, require_auth, require_account_access
 from ..utils import random_password
+
+
+def _tcp_check(host: str, port: int, timeout_sec: float) -> bool:
+    if not host or port <= 0:
+        return False
+    try:
+        with socket.create_connection((host, port), timeout=timeout_sec):
+            return True
+    except OSError:
+        return False
 
 
 def register(app) -> None:
@@ -24,10 +35,14 @@ def register(app) -> None:
         mailu_app_password = ""
         mailu_status = "ready"
         jellyfin_status = "ready"
+        jellyfin_sync_status = "unknown"
+        jellyfin_sync_detail = ""
 
         if not admin_client().ready():
             mailu_status = "server not configured"
             jellyfin_status = "server not configured"
+            jellyfin_sync_status = "unknown"
+            jellyfin_sync_detail = "keycloak admin not configured"
         elif username:
             try:
                 user = admin_client().find_user(username) or {}
@@ -58,6 +73,8 @@ def register(app) -> None:
             except Exception:
                 mailu_status = "keycloak admin error"
                 jellyfin_status = "keycloak admin error"
+                jellyfin_sync_status = "unknown"
+                jellyfin_sync_detail = "keycloak admin error"
 
         mailu_username = ""
         if keycloak_email and keycloak_email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
@@ -65,11 +82,28 @@ def register(app) -> None:
         elif username:
             mailu_username = f"{username}@{settings.MAILU_DOMAIN}"
 
+        if jellyfin_status == "ready":
+            if _tcp_check(
+                settings.JELLYFIN_LDAP_HOST,
+                settings.JELLYFIN_LDAP_PORT,
+                settings.JELLYFIN_LDAP_CHECK_TIMEOUT_SEC,
+            ):
+                jellyfin_sync_status = "ok"
+                jellyfin_sync_detail = "LDAP reachable"
+            else:
+                jellyfin_sync_status = "degraded"
+                jellyfin_sync_detail = "LDAP unreachable"
+
         return jsonify(
             {
                 "user": {"username": username, "email": keycloak_email, "groups": g.keycloak_groups},
                 "mailu": {"status": mailu_status, "username": mailu_username, "app_password": mailu_app_password},
-                "jellyfin": {"status": jellyfin_status, "username": username},
+                "jellyfin": {
+                    "status": jellyfin_status,
+                    "username": username,
+                    "sync_status": jellyfin_sync_status,
+                    "sync_detail": jellyfin_sync_detail,
+                },
             }
         )
 
