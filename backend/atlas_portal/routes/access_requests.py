@@ -12,6 +12,7 @@ import psycopg
 from ..db import connect, configured
 from ..keycloak import admin_client, require_auth
 from ..rate_limit import rate_limit_allow
+from ..provisioning import provision_tasks_complete
 from .. import settings
 
 
@@ -66,13 +67,36 @@ def _fetch_completed_onboarding_steps(conn, request_code: str) -> set[str]:
     return completed
 
 
-def _automation_ready(username: str) -> bool:
+def _automation_ready(conn, request_code: str, username: str) -> bool:
     if not username:
         return False
     if not admin_client().ready():
         return False
+
+    # Prefer task-based readiness when we have task rows for the request.
+    task_row = conn.execute(
+        "SELECT 1 FROM access_request_tasks WHERE request_code = %s LIMIT 1",
+        (request_code,),
+    ).fetchone()
+    if task_row:
+        return provision_tasks_complete(conn, request_code)
+
+    # Fallback for legacy requests: confirm user exists and has a mail app password.
     try:
-        return bool(admin_client().find_user(username))
+        user = admin_client().find_user(username)
+        if not user:
+            return False
+        user_id = user.get("id") if isinstance(user, dict) else None
+        if not user_id:
+            return False
+        full = admin_client().get_user(str(user_id))
+        attrs = full.get("attributes") or {}
+        if not isinstance(attrs, dict):
+            return False
+        raw_pw = attrs.get("mailu_app_password")
+        if isinstance(raw_pw, list):
+            return bool(raw_pw and isinstance(raw_pw[0], str) and raw_pw[0])
+        return bool(isinstance(raw_pw, str) and raw_pw)
     except Exception:
         return False
 
@@ -80,7 +104,7 @@ def _automation_ready(username: str) -> bool:
 def _advance_status(conn, request_code: str, username: str, status: str) -> str:
     status = _normalize_status(status)
 
-    if status == "accounts_building" and _automation_ready(username):
+    if status == "accounts_building" and _automation_ready(conn, request_code, username):
         conn.execute(
             "UPDATE access_requests SET status = 'awaiting_onboarding' WHERE request_code = %s AND status = 'accounts_building'",
             (request_code,),
@@ -213,7 +237,7 @@ def register(app) -> None:
         try:
             with connect() as conn:
                 row = conn.execute(
-                    "SELECT status, username FROM access_requests WHERE request_code = %s",
+                    "SELECT status, username, initial_password, initial_password_revealed_at FROM access_requests WHERE request_code = %s",
                     (code,),
                 ).fetchone()
                 if not row:
@@ -224,6 +248,15 @@ def register(app) -> None:
                     "status": status,
                     "username": row.get("username") or "",
                 }
+                if status in {"awaiting_onboarding", "ready"}:
+                    password = row.get("initial_password")
+                    revealed_at = row.get("initial_password_revealed_at")
+                    if isinstance(password, str) and password and revealed_at is None:
+                        response["initial_password"] = password
+                        conn.execute(
+                            "UPDATE access_requests SET initial_password_revealed_at = NOW() WHERE request_code = %s AND initial_password_revealed_at IS NULL",
+                            (code,),
+                        )
                 if status in {"awaiting_onboarding", "ready"}:
                     response["onboarding_url"] = f"/onboarding?code={code}"
                 if status in {"awaiting_onboarding", "ready"}:

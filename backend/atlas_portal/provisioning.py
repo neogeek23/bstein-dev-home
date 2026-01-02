@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+import time
+
+import httpx
+
+from . import settings
+from .db import connect
+from .keycloak import admin_client
+from .utils import random_password
+
+
+MAILU_APP_PASSWORD_ATTR = "mailu_app_password"
+REQUIRED_PROVISION_TASKS: tuple[str, ...] = (
+    "keycloak_user",
+    "keycloak_password",
+    "keycloak_groups",
+    "mailu_app_password",
+    "mailu_sync",
+)
+
+
+@dataclass(frozen=True)
+class ProvisionResult:
+    ok: bool
+    status: str
+
+
+def _upsert_task(conn, request_code: str, task: str, status: str, detail: str | None = None) -> None:
+    conn.execute(
+        """
+        INSERT INTO access_request_tasks (request_code, task, status, detail, updated_at)
+        VALUES (%s, %s, %s, %s, NOW())
+        ON CONFLICT (request_code, task)
+        DO UPDATE SET status = EXCLUDED.status, detail = EXCLUDED.detail, updated_at = NOW()
+        """,
+        (request_code, task, status, detail),
+    )
+
+
+def _task_statuses(conn, request_code: str) -> dict[str, str]:
+    rows = conn.execute(
+        "SELECT task, status FROM access_request_tasks WHERE request_code = %s",
+        (request_code,),
+    ).fetchall()
+    output: dict[str, str] = {}
+    for row in rows:
+        task = row.get("task") if isinstance(row, dict) else None
+        status = row.get("status") if isinstance(row, dict) else None
+        if isinstance(task, str) and isinstance(status, str):
+            output[task] = status
+    return output
+
+
+def _all_tasks_ok(conn, request_code: str, tasks: list[str]) -> bool:
+    statuses = _task_statuses(conn, request_code)
+    for task in tasks:
+        if statuses.get(task) != "ok":
+            return False
+    return True
+
+
+def provision_tasks_complete(conn, request_code: str) -> bool:
+    return _all_tasks_ok(conn, request_code, list(REQUIRED_PROVISION_TASKS))
+
+
+def provision_access_request(request_code: str) -> ProvisionResult:
+    if not request_code:
+        return ProvisionResult(ok=False, status="unknown")
+    if not admin_client().ready():
+        return ProvisionResult(ok=False, status="accounts_building")
+
+    required_tasks = list(REQUIRED_PROVISION_TASKS)
+
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT username, contact_email, status, initial_password, initial_password_revealed_at
+            FROM access_requests
+            WHERE request_code = %s
+            """,
+            (request_code,),
+        ).fetchone()
+        if not row:
+            return ProvisionResult(ok=False, status="unknown")
+
+        username = str(row.get("username") or "")
+        contact_email = str(row.get("contact_email") or "")
+        status = str(row.get("status") or "")
+        initial_password = row.get("initial_password")
+        revealed_at = row.get("initial_password_revealed_at")
+
+        if status not in {"accounts_building", "awaiting_onboarding", "ready"}:
+            return ProvisionResult(ok=False, status=status or "unknown")
+
+        user_id = ""
+
+        # Task: ensure Keycloak user exists
+        try:
+            user = admin_client().find_user(username)
+            if not user:
+                email = contact_email.strip() or f"{username}@{settings.MAILU_DOMAIN}"
+                payload = {
+                    "username": username,
+                    "enabled": True,
+                    "email": email,
+                    "emailVerified": False,
+                }
+                created_id = admin_client().create_user(payload)
+                user = admin_client().get_user(created_id)
+            user_id = str((user or {}).get("id") or "")
+            if not user_id:
+                raise RuntimeError("user id missing")
+            _upsert_task(conn, request_code, "keycloak_user", "ok", None)
+        except Exception:
+            _upsert_task(conn, request_code, "keycloak_user", "error", "failed to ensure user")
+
+        # Task: set initial temporary password and store it for "show once" onboarding
+        try:
+            if user_id:
+                password_value = ""
+                if isinstance(initial_password, str) and initial_password:
+                    password_value = initial_password
+                elif initial_password is None and revealed_at is None:
+                    password_value = random_password(20)
+                    conn.execute(
+                        """
+                        UPDATE access_requests
+                        SET initial_password = %s, initial_password_revealed_at = NULL
+                        WHERE request_code = %s AND initial_password IS NULL
+                        """,
+                        (password_value, request_code),
+                    )
+                    initial_password = password_value
+                elif isinstance(initial_password, str) and initial_password and revealed_at is None:
+                    password_value = initial_password
+
+                if password_value:
+                    admin_client().reset_password(user_id, password_value, temporary=True)
+                _upsert_task(conn, request_code, "keycloak_password", "ok", None)
+            else:
+                raise RuntimeError("missing user id")
+        except Exception:
+            _upsert_task(conn, request_code, "keycloak_password", "error", "failed to set password")
+
+        # Task: group membership (default dev)
+        try:
+            if user_id:
+                groups = settings.DEFAULT_USER_GROUPS or ["dev"]
+                for group_name in groups:
+                    gid = admin_client().get_group_id(group_name)
+                    if not gid:
+                        raise RuntimeError("group missing")
+                    admin_client().add_user_to_group(user_id, gid)
+                _upsert_task(conn, request_code, "keycloak_groups", "ok", None)
+            else:
+                raise RuntimeError("missing user id")
+        except Exception:
+            _upsert_task(conn, request_code, "keycloak_groups", "error", "failed to add groups")
+
+        # Task: ensure mailu_app_password attribute exists
+        try:
+            if user_id:
+                full = admin_client().get_user(user_id)
+                attrs = full.get("attributes") or {}
+                existing = None
+                if isinstance(attrs, dict):
+                    raw = attrs.get(MAILU_APP_PASSWORD_ATTR)
+                    if isinstance(raw, list) and raw and isinstance(raw[0], str):
+                        existing = raw[0]
+                    elif isinstance(raw, str) and raw:
+                        existing = raw
+                if not existing:
+                    admin_client().set_user_attribute(username, MAILU_APP_PASSWORD_ATTR, random_password())
+                _upsert_task(conn, request_code, "mailu_app_password", "ok", None)
+            else:
+                raise RuntimeError("missing user id")
+        except Exception:
+            _upsert_task(conn, request_code, "mailu_app_password", "error", "failed to set mail password")
+
+        # Task: trigger Mailu sync if configured
+        try:
+            if not settings.MAILU_SYNC_URL:
+                _upsert_task(conn, request_code, "mailu_sync", "ok", "sync disabled")
+            else:
+                with httpx.Client(timeout=30) as client:
+                    resp = client.post(
+                        settings.MAILU_SYNC_URL,
+                        json={"ts": int(time.time()), "wait": True, "reason": "portal_access_approve"},
+                    )
+                    if resp.status_code != 200:
+                        raise RuntimeError("mailu sync failed")
+                _upsert_task(conn, request_code, "mailu_sync", "ok", None)
+        except Exception:
+            _upsert_task(conn, request_code, "mailu_sync", "error", "failed to sync mailu")
+
+        # If everything is OK, advance to awaiting_onboarding.
+        if _all_tasks_ok(conn, request_code, required_tasks):
+            conn.execute(
+                """
+                UPDATE access_requests
+                SET status = 'awaiting_onboarding'
+                WHERE request_code = %s AND status = 'accounts_building'
+                """,
+                (request_code,),
+            )
+            return ProvisionResult(ok=True, status="awaiting_onboarding")
+
+        return ProvisionResult(ok=False, status="accounts_building")

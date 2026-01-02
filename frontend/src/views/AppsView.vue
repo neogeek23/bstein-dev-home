@@ -10,119 +10,169 @@
       </div>
     </section>
 
-    <section v-for="category in categories" :key="category.title" class="card category">
-      <div class="section-head">
-        <div>
-          <h2>{{ category.title }}</h2>
-          <p class="muted">{{ category.description }}</p>
+    <section class="section-grid">
+      <section v-for="section in sections" :key="section.title" class="card category">
+        <div class="section-head">
+          <div>
+            <h2>{{ section.title }}</h2>
+            <p class="muted">{{ section.description }}</p>
+          </div>
         </div>
-      </div>
 
-      <div class="tiles">
-        <a
-          v-for="app in category.apps"
-          :key="app.name"
-          class="tile"
-          :href="app.url"
-          :target="app.target"
-          rel="noreferrer"
-        >
-          <div class="tile-title">{{ app.name }}</div>
-          <div class="tile-desc">{{ app.description }}</div>
-        </a>
-      </div>
+        <div v-for="group in section.groups" :key="group.title" class="group">
+          <div class="group-title">{{ group.title }}</div>
+          <div class="tiles">
+            <a
+              v-for="app in group.apps"
+              :key="app.name"
+              class="tile"
+              :href="app.url"
+              :target="app.target"
+              rel="noreferrer"
+            >
+              <div class="tile-title">{{ app.name }}</div>
+              <div class="tile-desc">{{ app.description }}</div>
+            </a>
+          </div>
+        </div>
+      </section>
     </section>
   </div>
 </template>
 
 <script setup>
-const categories = [
+const sections = [
   {
     title: "Cloud",
     description: "Files, photos, mail, calendars, and documents — the primary hub for Atlas users.",
-    apps: [
+    groups: [
       {
-        name: "Nextcloud",
-        url: "https://cloud.bstein.dev",
-        target: "_blank",
-        description: "Your personal cloud storage and productivity suite.",
+        title: "Nextcloud",
+        apps: [
+          {
+            name: "Cloud",
+            url: "https://cloud.bstein.dev",
+            target: "_blank",
+            description: "Your personal cloud storage and productivity suite.",
+          },
+        ],
       },
     ],
   },
   {
     title: "Security",
-    description: "Modern password security and secrets tooling.",
-    apps: [
+    description: "Password security, secrets, and account hygiene.",
+    groups: [
       {
-        name: "Vaultwarden",
-        url: "https://vault.bstein.dev",
-        target: "_blank",
-        description: "Password manager (Bitwarden-compatible).",
+        title: "Personal",
+        apps: [
+          {
+            name: "Vaultwarden",
+            url: "https://vault.bstein.dev",
+            target: "_blank",
+            description: "Password manager (Bitwarden-compatible).",
+          },
+        ],
       },
       {
-        name: "Vault",
-        url: "https://secret.bstein.dev",
-        target: "_blank",
-        description: "Secrets management for infrastructure and apps.",
+        title: "Infrastructure",
+        apps: [
+          {
+            name: "Vault",
+            url: "https://secret.bstein.dev",
+            target: "_blank",
+            description: "Secrets management for infrastructure and apps.",
+          },
+        ],
       },
     ],
   },
   {
     title: "Communications",
-    description: "Chat and meetings.",
-    apps: [
+    description: "Discord-like chat, calls, and rooms — plus Atlas AI chat bots.",
+    groups: [
       {
-        name: "AI Chat",
-        url: "/ai/chat",
-        target: "_self",
-        description: "Chat with Atlas AI (GPU-accelerated).",
-      },
-      {
-        name: "Meet",
-        url: "https://meet.bstein.dev",
-        target: "_blank",
-        description: "Video meetings (Jitsi).",
+        title: "Chat",
+        apps: [
+          {
+            name: "Element",
+            url: "https://live.bstein.dev",
+            target: "_blank",
+            description: "Matrix chat rooms with voice/video powered by local infra.",
+          },
+          {
+            name: "AI Chat",
+            url: "/ai/chat",
+            target: "_self",
+            description: "Chat with Atlas AI (GPU-accelerated).",
+          },
+        ],
       },
     ],
   },
   {
     title: "Streaming",
     description: "Family media streaming and upload workflows.",
-    apps: [
+    groups: [
       {
-        name: "Jellyfin",
-        url: "https://stream.bstein.dev",
-        target: "_blank",
-        description: "Stream videos to desktop, mobile, and TV.",
-      },
-      {
-        name: "Pegasus",
-        url: "https://pegasus.bstein.dev",
-        target: "_blank",
-        description: "Mobile-friendly upload/publish into Jellyfin.",
+        title: "Media",
+        apps: [
+          {
+            name: "Jellyfin",
+            url: "https://stream.bstein.dev",
+            target: "_blank",
+            description: "Stream videos to desktop, mobile, and TV.",
+          },
+          {
+            name: "Pegasus",
+            url: "https://pegasus.bstein.dev",
+            target: "_blank",
+            description: "Mobile-friendly upload/publish into Jellyfin.",
+          },
+        ],
       },
     ],
   },
   {
     title: "Dev",
     description: "Source control, CI, registry, GitOps, and observability.",
-    apps: [
-      { name: "Gitea", url: "https://scm.bstein.dev", target: "_blank", description: "Git hosting and collaboration." },
-      { name: "Jenkins", url: "https://ci.bstein.dev", target: "_blank", description: "CI pipelines and automation." },
-      { name: "Harbor", url: "https://registry.bstein.dev", target: "_blank", description: "Artifact registry." },
-      { name: "GitOps", url: "https://cd.bstein.dev", target: "_blank", description: "GitOps UI for Flux." },
-      { name: "Grafana", url: "https://metrics.bstein.dev", target: "_blank", description: "Dashboards and monitoring." },
+    groups: [
+      {
+        title: "Source & CI",
+        apps: [
+          { name: "Gitea", url: "https://scm.bstein.dev", target: "_blank", description: "Git hosting and collaboration." },
+          { name: "Jenkins", url: "https://ci.bstein.dev", target: "_blank", description: "CI pipelines and automation." },
+        ],
+      },
+      {
+        title: "Registry & Deploy",
+        apps: [
+          { name: "Harbor", url: "https://registry.bstein.dev", target: "_blank", description: "Artifact registry." },
+          { name: "GitOps", url: "https://cd.bstein.dev", target: "_blank", description: "GitOps UI for Flux." },
+        ],
+      },
+      {
+        title: "Observability",
+        apps: [
+          { name: "Grafana", url: "https://metrics.bstein.dev", target: "_blank", description: "Dashboards and monitoring." },
+        ],
+      },
     ],
   },
   {
     title: "Crypto",
     description: "Local infrastructure for crypto workloads.",
-    apps: [
+    groups: [
       {
-        name: "Monero Node",
-        url: "https://monero.bstein.dev",
-        target: "_blank",
-        description: "Faster sync using the Atlas Monero node.",
+        title: "Monero",
+        apps: [
+          {
+            name: "Monero Node",
+            url: "https://monero.bstein.dev",
+            target: "_blank",
+            description: "Faster sync using the Atlas Monero node.",
+          },
+        ],
       },
     ],
   },
@@ -136,6 +186,17 @@ const categories = [
   padding: 32px 22px 72px;
 }
 
+.section-grid {
+  display: grid;
+  gap: 14px;
+}
+
+@media (min-width: 980px) {
+  .section-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 .hero {
   display: flex;
   align-items: flex-start;
@@ -146,7 +207,6 @@ const categories = [
 
 .category {
   padding: 18px;
-  margin-top: 12px;
 }
 
 .section-head {
@@ -155,6 +215,16 @@ const categories = [
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 14px;
+}
+
+.group + .group {
+  margin-top: 14px;
+}
+
+.group-title {
+  font-weight: 700;
+  color: var(--text-strong);
+  margin-bottom: 10px;
 }
 
 .muted {

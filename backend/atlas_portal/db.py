@@ -35,7 +35,23 @@ def ensure_schema() -> None:
               status TEXT NOT NULL,
               created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
               decided_at TIMESTAMPTZ,
-              decided_by TEXT
+              decided_by TEXT,
+              initial_password TEXT,
+              initial_password_revealed_at TIMESTAMPTZ
+            )
+            """
+        )
+        conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS initial_password TEXT")
+        conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS initial_password_revealed_at TIMESTAMPTZ")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS access_request_tasks (
+              request_code TEXT NOT NULL REFERENCES access_requests(request_code) ON DELETE CASCADE,
+              task TEXT NOT NULL,
+              status TEXT NOT NULL,
+              detail TEXT,
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              PRIMARY KEY (request_code, task)
             )
             """
         )
@@ -53,6 +69,12 @@ def ensure_schema() -> None:
             """
             CREATE INDEX IF NOT EXISTS access_requests_status_created_at
               ON access_requests (status, created_at)
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS access_request_tasks_request_code
+              ON access_request_tasks (request_code)
             """
         )
         conn.execute(

@@ -130,6 +130,16 @@ class KeycloakAdminClient:
                 return location.rstrip("/").split("/")[-1]
         raise RuntimeError("failed to determine created user id")
 
+    def reset_password(self, user_id: str, password: str, temporary: bool = True) -> None:
+        url = (
+            f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}"
+            f"/users/{quote(user_id, safe='')}/reset-password"
+        )
+        payload = {"type": "password", "value": password, "temporary": bool(temporary)}
+        with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
+            resp = client.put(url, headers={**self._headers(), "Content-Type": "application/json"}, json=payload)
+            resp.raise_for_status()
+
     def set_user_attribute(self, username: str, key: str, value: str) -> None:
         user = self.find_user(username)
         if not user:

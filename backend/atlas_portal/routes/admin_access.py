@@ -6,6 +6,7 @@ from flask import jsonify, g
 
 from ..db import connect, configured
 from ..keycloak import require_auth, require_portal_admin
+from ..provisioning import provision_access_request
 
 
 def register(app) -> None:
@@ -72,6 +73,13 @@ def register(app) -> None:
 
         if not row:
             return jsonify({"ok": True, "request_code": ""})
+
+        # Provision the account best-effort (Keycloak user + Mailu password + sync).
+        try:
+            provision_access_request(row["request_code"])
+        except Exception:
+            # Keep the request in accounts_building; status checks will surface it.
+            pass
         return jsonify({"ok": True, "request_code": row["request_code"]})
 
     @app.route("/api/admin/access/requests/<username>/deny", methods=["POST"])

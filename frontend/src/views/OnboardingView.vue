@@ -54,6 +54,26 @@
           Atlas can't reliably verify these steps automatically yet. Mark them complete once you're done.
         </p>
 
+        <div v-if="initialPassword" class="initial-password">
+          <h3>Temporary password</h3>
+          <p class="muted">
+            Use this password to log in for the first time. Keycloak will prompt you to change it.
+          </p>
+          <div class="request-code-row">
+            <span class="label mono">Password</span>
+            <button class="copy mono" type="button" @click="copyInitialPassword">
+              {{ initialPassword }}
+              <span v-if="copied" class="copied">copied</span>
+            </button>
+          </div>
+          <p class="muted">
+            Log in at
+            <a href="https://sso.bstein.dev" target="_blank" rel="noreferrer">sso.bstein.dev</a>
+            or go directly to
+            <a href="https://cloud.bstein.dev" target="_blank" rel="noreferrer">cloud.bstein.dev</a>.
+          </p>
+        </div>
+
         <div v-if="!auth.authenticated" class="login-callout">
           <p class="muted">Log in to check off onboarding steps.</p>
           <button class="primary" type="button" @click="loginToContinue" :disabled="loading">Log in</button>
@@ -155,6 +175,8 @@ const status = ref("");
 const loading = ref(false);
 const error = ref("");
 const onboarding = ref({ required_steps: [], completed_steps: [] });
+const initialPassword = ref("");
+const copied = ref(false);
 
 function statusLabel(value) {
   const key = (value || "").trim();
@@ -196,10 +218,38 @@ async function check() {
     status.value = data.status || "unknown";
     requestUsername.value = data.username || "";
     onboarding.value = data.onboarding || { required_steps: [], completed_steps: [] };
+    if (data.initial_password) {
+      initialPassword.value = data.initial_password;
+    }
   } catch (err) {
     error.value = err.message || "Failed to check status";
   } finally {
     loading.value = false;
+  }
+}
+
+async function copyInitialPassword() {
+  if (!initialPassword.value) return;
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(initialPassword.value);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = initialPassword.value;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.top = "-9999px";
+      textarea.style.left = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 1500);
+  } catch (err) {
+    error.value = err?.message || "Failed to copy password";
   }
 }
 
@@ -393,6 +443,38 @@ button.primary {
   border-radius: 14px;
   border: 1px solid rgba(120, 180, 255, 0.25);
   background: rgba(120, 180, 255, 0.06);
+}
+
+.initial-password {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 220, 120, 0.25);
+  background: rgba(255, 220, 120, 0.06);
+}
+
+.request-code-row {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text-primary);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.copied {
+  font-size: 12px;
+  color: rgba(120, 255, 160, 0.9);
 }
 
 .steps ol {
