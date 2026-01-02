@@ -19,7 +19,7 @@
       </div>
 
       <p class="muted">
-        This creates a pending request in Atlas. If approved, you'll receive an email with next steps.
+        This creates a pending request in Atlas. If approved, you'll receive an email with next steps (if you provided one).
       </p>
 
       <form class="form" @submit.prevent="submit" v-if="!submitted">
@@ -37,7 +37,7 @@
         </label>
 
         <label class="field">
-          <span class="label mono">Email</span>
+          <span class="label mono">Email (optional)</span>
           <input
             v-model="form.email"
             class="input mono"
@@ -45,7 +45,6 @@
             autocomplete="email"
             placeholder="you@example.com"
             :disabled="submitting"
-            required
           />
         </label>
 
@@ -61,7 +60,7 @@
         </label>
 
         <div class="actions">
-          <button class="primary" type="submit" :disabled="submitting || !form.username.trim() || !form.email.trim()">
+          <button class="primary" type="submit" :disabled="submitting || !form.username.trim()">
             {{ submitting ? "Submitting..." : "Submit request" }}
           </button>
           <span class="hint mono">Requests are rate-limited.</span>
@@ -70,7 +69,42 @@
 
       <div v-else class="success-box">
         <div class="mono">Request submitted.</div>
-        <div class="muted">If approved, you'll get an email to finish setup.</div>
+        <div class="muted">
+          Save this request code. You can use it to check the status of your request.
+        </div>
+        <div class="request-code-row">
+          <span class="label mono">Request Code</span>
+          <button class="copy mono" type="button" @click="copyRequestCode">
+            {{ requestCode }}
+            <span v-if="copied" class="copied">copied</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card module status-module">
+        <div class="module-head">
+          <h2>Check status</h2>
+          <span class="pill mono" :class="status ? 'pill-ok' : 'pill-warn'">
+            {{ status || "unknown" }}
+          </span>
+        </div>
+
+        <p class="muted">
+          Enter your request code to see whether it is pending, approved, or denied.
+        </p>
+
+        <div class="status-form">
+          <input
+            v-model="statusForm.request_code"
+            class="input mono"
+            type="text"
+            placeholder="username~XXXXXXXXXX"
+            :disabled="checking"
+          />
+          <button class="primary" type="button" @click="checkStatus" :disabled="checking || !statusForm.request_code.trim()">
+            {{ checking ? "Checking..." : "Check" }}
+          </button>
+        </div>
       </div>
 
       <div v-if="error" class="error-box">
@@ -92,6 +126,14 @@ const form = reactive({
 const submitting = ref(false);
 const submitted = ref(false);
 const error = ref("");
+const requestCode = ref("");
+const copied = ref(false);
+
+const statusForm = reactive({
+  request_code: "",
+});
+const checking = ref(false);
+const status = ref("");
 
 async function submit() {
   if (submitting.value) return;
@@ -110,10 +152,44 @@ async function submit() {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     submitted.value = true;
+    requestCode.value = data.request_code || "";
+    statusForm.request_code = requestCode.value;
+    status.value = "pending";
   } catch (err) {
     error.value = err.message || "Failed to submit request";
   } finally {
     submitting.value = false;
+  }
+}
+
+async function copyRequestCode() {
+  if (!requestCode.value) return;
+  try {
+    await navigator.clipboard.writeText(requestCode.value);
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 1500);
+  } catch (err) {
+    error.value = err?.message || "Failed to copy request code";
+  }
+}
+
+async function checkStatus() {
+  if (checking.value) return;
+  error.value = "";
+  checking.value = true;
+  try {
+    const resp = await fetch("/api/access/request/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_code: statusForm.request_code.trim() }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+    status.value = data.status || "unknown";
+  } catch (err) {
+    error.value = err.message || "Failed to check status";
+  } finally {
+    checking.value = false;
   }
 }
 </script>
@@ -154,6 +230,10 @@ h1 {
 
 .module {
   padding: 18px;
+}
+
+.status-module {
+  margin-top: 14px;
 }
 
 .module-head {
@@ -212,6 +292,12 @@ h1 {
   margin-top: 6px;
 }
 
+.status-form {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
 .hint {
   color: var(--text-muted);
   font-size: 12px;
@@ -231,6 +317,30 @@ h1 {
   background: rgba(48, 255, 160, 0.1);
   border-radius: 14px;
   padding: 12px;
+}
+
+.request-code-row {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.copied {
+  font-size: 12px;
+  color: rgba(120, 255, 160, 0.9);
 }
 
 .pill {
