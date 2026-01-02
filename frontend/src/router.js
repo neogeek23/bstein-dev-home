@@ -7,6 +7,7 @@ import MoneroView from "./views/MoneroView.vue";
 import AppsView from "./views/AppsView.vue";
 import AccountView from "./views/AccountView.vue";
 import RequestAccessView from "./views/RequestAccessView.vue";
+import OnboardingView from "./views/OnboardingView.vue";
 
 export default createRouter({
   history: createWebHistory(),
@@ -20,5 +21,6 @@ export default createRouter({
     { path: "/apps", name: "apps", component: AppsView },
     { path: "/account", name: "account", component: AccountView },
     { path: "/request-access", name: "request-access", component: RequestAccessView },
+    { path: "/onboarding", name: "onboarding", component: OnboardingView },
   ],
 });

@@ -37,7 +37,12 @@ def register(app) -> None:
             return jsonify({"error": "server not configured"}), 503
 
         ip = request.remote_addr or "unknown"
-        if not rate_limit_allow(ip):
+        if not rate_limit_allow(
+            ip,
+            key="access_request_submit",
+            limit=settings.ACCESS_REQUEST_SUBMIT_RATE_LIMIT,
+            window_sec=settings.ACCESS_REQUEST_SUBMIT_RATE_WINDOW_SEC,
+        ):
             return jsonify({"error": "rate limited"}), 429
 
         username, email, note = _extract_request_payload()
@@ -108,7 +113,12 @@ def register(app) -> None:
             return jsonify({"error": "server not configured"}), 503
 
         ip = request.remote_addr or "unknown"
-        if not rate_limit_allow(ip):
+        if not rate_limit_allow(
+            ip,
+            key="access_request_status",
+            limit=settings.ACCESS_REQUEST_STATUS_RATE_LIMIT,
+            window_sec=settings.ACCESS_REQUEST_STATUS_RATE_WINDOW_SEC,
+        ):
             return jsonify({"error": "rate limited"}), 429
 
         payload = request.get_json(silent=True) or {}
@@ -119,11 +129,19 @@ def register(app) -> None:
         try:
             with connect() as conn:
                 row = conn.execute(
-                    "SELECT status FROM access_requests WHERE request_code = %s",
+                    "SELECT status, username FROM access_requests WHERE request_code = %s",
                     (code,),
                 ).fetchone()
                 if not row:
                     return jsonify({"error": "not found"}), 404
-                return jsonify({"ok": True, "status": row["status"] or "unknown"})
+                status = row["status"] or "unknown"
+                response: dict[str, Any] = {
+                    "ok": True,
+                    "status": status,
+                    "username": row.get("username") or "",
+                }
+                if status == "approved":
+                    response["onboarding_url"] = f"/onboarding?code={code}"
+                return jsonify(response)
         except Exception:
             return jsonify({"error": "failed to load status"}), 502

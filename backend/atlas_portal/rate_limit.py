@@ -4,18 +4,18 @@ import time
 
 from . import settings
 
-_ACCESS_REQUEST_RATE: dict[str, list[float]] = {}
+_RATE_BUCKETS: dict[str, dict[str, list[float]]] = {}
 
 
-def rate_limit_allow(ip: str) -> bool:
-    if settings.ACCESS_REQUEST_RATE_LIMIT <= 0:
+def rate_limit_allow(ip: str, *, key: str, limit: int, window_sec: int) -> bool:
+    if limit <= 0:
         return True
     now = time.time()
-    window_start = now - settings.ACCESS_REQUEST_RATE_WINDOW_SEC
-    bucket = _ACCESS_REQUEST_RATE.setdefault(ip, [])
+    window_start = now - window_sec
+    buckets_by_ip = _RATE_BUCKETS.setdefault(key, {})
+    bucket = buckets_by_ip.setdefault(ip, [])
     bucket[:] = [t for t in bucket if t >= window_start]
-    if len(bucket) >= settings.ACCESS_REQUEST_RATE_LIMIT:
+    if len(bucket) >= limit:
         return False
     bucket.append(now)
     return True
-

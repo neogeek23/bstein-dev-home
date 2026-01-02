@@ -105,6 +105,10 @@
             {{ checking ? "Checking..." : "Check" }}
           </button>
         </div>
+
+        <div v-if="status === 'approved' && onboardingUrl" class="actions" style="margin-top: 12px;">
+          <a class="primary" :href="onboardingUrl">Continue onboarding</a>
+        </div>
       </div>
 
       <div v-if="error" class="error-box">
@@ -134,6 +138,7 @@ const statusForm = reactive({
 });
 const checking = ref(false);
 const status = ref("");
+const onboardingUrl = ref("");
 
 async function submit() {
   if (submitting.value) return;
@@ -186,6 +191,7 @@ async function checkStatus() {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     status.value = data.status || "unknown";
+    onboardingUrl.value = data.onboarding_url || "";
   } catch (err) {
     error.value = err.message || "Failed to check status";
   } finally {

@@ -19,7 +19,26 @@ def register(app) -> None:
             return resp
 
         username = g.keycloak_username
-        mailu_username = f"{username}@{settings.MAILU_DOMAIN}" if username else ""
+        mailu_username = ""
+        if g.keycloak_email and g.keycloak_email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
+            mailu_username = g.keycloak_email
+        elif username:
+            mailu_username = f"{username}@{settings.MAILU_DOMAIN}"
+
+        mailu_app_password = ""
+        if admin_client().ready() and username:
+            try:
+                user = admin_client().find_user(username)
+                user_id = (user or {}).get("id") or ""
+                if user_id:
+                    full = admin_client().get_user(str(user_id))
+                    attrs = full.get("attributes") or {}
+                    if isinstance(attrs, dict):
+                        values = attrs.get("mailu_app_password") or []
+                        if isinstance(values, list) and values:
+                            mailu_app_password = str(values[0])
+            except Exception:
+                mailu_app_password = ""
 
         mailu_status = "ready"
         jellyfin_status = "ready"
@@ -31,7 +50,7 @@ def register(app) -> None:
         return jsonify(
             {
                 "user": {"username": username, "email": g.keycloak_email, "groups": g.keycloak_groups},
-                "mailu": {"status": mailu_status, "username": mailu_username},
+                "mailu": {"status": mailu_status, "username": mailu_username, "app_password": mailu_app_password},
                 "jellyfin": {"status": jellyfin_status, "username": username},
             }
         )
@@ -79,4 +98,3 @@ def register(app) -> None:
 
         best_effort_post(settings.JELLYFIN_SYNC_URL)
         return jsonify({"password": password})
-

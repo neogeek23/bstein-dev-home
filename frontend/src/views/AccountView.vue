@@ -46,6 +46,22 @@
           </button>
         </div>
 
+        <div v-if="mailu.currentPassword" class="secret-box">
+          <div class="secret-head">
+            <div class="pill mono">Current password</div>
+            <div class="secret-actions">
+              <button class="copy mono" type="button" @click="copy(mailu.currentPassword)">copy</button>
+              <button class="copy mono" type="button" @click="mailu.revealPassword = !mailu.revealPassword">
+                {{ mailu.revealPassword ? "hide" : "show" }}
+              </button>
+            </div>
+          </div>
+          <div class="mono secret">{{ mailu.revealPassword ? mailu.currentPassword : "••••••••••••••••" }}</div>
+          <div class="hint mono">Use this in your mail client (IMAP/SMTP).</div>
+        </div>
+
+        <div v-else class="hint mono">No app password set yet. Rotate to generate one.</div>
+
         <div v-if="mailu.newPassword" class="secret-box">
           <div class="secret-head">
             <div class="pill mono pill-warn">Show once</div>
@@ -153,6 +169,8 @@ const mailu = reactive({
   imap: "mail.bstein.dev:993 (TLS)",
   smtp: "mail.bstein.dev:587 (STARTTLS)",
   username: "",
+  currentPassword: "",
+  revealPassword: false,
   rotating: false,
   newPassword: "",
   error: "",
@@ -194,6 +212,7 @@ async function refreshOverview() {
     const data = await resp.json();
     mailu.status = data.mailu?.status || "ready";
     mailu.username = data.mailu?.username || auth.username;
+    mailu.currentPassword = data.mailu?.app_password || "";
     jellyfin.status = data.jellyfin?.status || "ready";
     jellyfin.username = data.jellyfin?.username || auth.username;
   } catch (err) {
@@ -236,6 +255,8 @@ async function rotateMailu() {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
     mailu.newPassword = data.password || "";
+    mailu.currentPassword = mailu.newPassword;
+    mailu.revealPassword = true;
     mailu.status = "updated";
   } catch (err) {
     mailu.error = err.message || "Rotation failed";
@@ -426,6 +447,12 @@ button.primary {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 8px;
+}
+
+.secret-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .secret {
