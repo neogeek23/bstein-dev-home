@@ -108,6 +108,7 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                     "enabled": True,
                     "email": email,
                     "emailVerified": False,
+                    "requiredActions": ["CONFIGURE_TOTP"],
                 }
                 created_id = admin_client().create_user(payload)
                 user = admin_client().get_user(created_id)
