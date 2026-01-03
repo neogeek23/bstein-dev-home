@@ -14,7 +14,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import TopBar from "./components/TopBar.vue";
 import { fallbackHardware, fallbackServices, fallbackNetwork, fallbackMetrics } from "./data/sample.js";
 
@@ -27,12 +27,13 @@ const metricsData = ref(fallbackMetrics());
 const statusLoading = ref(true);
 const statusFetching = ref(false);
 const statusError = ref("");
+let pollTimerId = null;
 
 async function refreshLabStatus() {
   if (statusFetching.value) return;
   statusFetching.value = true;
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 10000);
   try {
     const resp = await fetch("/api/lab/status", {
       headers: { Accept: "application/json" },
@@ -52,13 +53,23 @@ async function refreshLabStatus() {
     window.clearTimeout(timeoutId);
     statusLoading.value = false;
     statusFetching.value = false;
+    scheduleNextPoll();
   }
 }
 
 onMounted(() => {
   refreshLabStatus();
-  window.setInterval(refreshLabStatus, 30000);
 });
+
+onUnmounted(() => {
+  if (pollTimerId) window.clearTimeout(pollTimerId);
+});
+
+function scheduleNextPoll() {
+  if (pollTimerId) window.clearTimeout(pollTimerId);
+  const delayMs = labStatus.value ? 30000 : 8000;
+  pollTimerId = window.setTimeout(refreshLabStatus, delayMs);
+}
 </script>
 
 <style scoped>

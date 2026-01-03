@@ -39,6 +39,8 @@ const svgContent = ref("");
 const renderKey = ref(props.cardId || `mermaid-${Math.random().toString(36).slice(2)}`);
 const isOpen = ref(false);
 let initialized = false;
+let scheduledHandle = null;
+let scheduledKind = "";
 
 const renderDiagram = async () => {
   if (!props.diagram) return;
@@ -65,10 +67,38 @@ const renderDiagram = async () => {
   }
 };
 
-onMounted(renderDiagram);
+function cancelScheduledRender() {
+  if (!scheduledHandle) return;
+  if (scheduledKind === "idle" && window.cancelIdleCallback) {
+    window.cancelIdleCallback(scheduledHandle);
+  } else {
+    window.clearTimeout(scheduledHandle);
+  }
+  scheduledHandle = null;
+  scheduledKind = "";
+}
+
+function scheduleRenderDiagram() {
+  cancelScheduledRender();
+  if (!props.diagram) return;
+  const runner = () => {
+    scheduledHandle = null;
+    scheduledKind = "";
+    renderDiagram();
+  };
+  if (window.requestIdleCallback) {
+    scheduledKind = "idle";
+    scheduledHandle = window.requestIdleCallback(runner, { timeout: 1500 });
+  } else {
+    scheduledKind = "timeout";
+    scheduledHandle = window.setTimeout(runner, 0);
+  }
+}
+
+onMounted(scheduleRenderDiagram);
 watch(
   () => props.diagram,
-  () => renderDiagram()
+  () => scheduleRenderDiagram()
 );
 
 const onKeyDown = (event) => {
@@ -76,6 +106,7 @@ const onKeyDown = (event) => {
 };
 
 const open = () => {
+  if (!svgContent.value) scheduleRenderDiagram();
   isOpen.value = true;
 };
 
@@ -94,6 +125,7 @@ watch(isOpen, (value) => {
 });
 
 onUnmounted(() => {
+  cancelScheduledRender();
   document.body.style.overflow = "";
   window.removeEventListener("keydown", onKeyDown);
 });

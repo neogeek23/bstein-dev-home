@@ -181,6 +181,10 @@ const sections = [
   .section-grid {
     grid-template-columns: 1fr 1fr;
   }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .hero {
@@ -201,7 +205,8 @@ const sections = [
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 14px;
-  min-height: 92px;
+  height: 92px;
+  overflow: hidden;
 }
 
 .group + .group {
@@ -226,7 +231,7 @@ const sections = [
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
 }
 
@@ -238,7 +243,7 @@ const sections = [
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.02);
   transition: border-color 160ms ease, transform 160ms ease;
-  min-height: 112px;
+  min-height: 120px;
 }
 
 .tile:hover {

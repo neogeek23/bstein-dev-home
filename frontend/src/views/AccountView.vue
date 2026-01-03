@@ -587,16 +587,18 @@ h1 {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   margin-top: 12px;
+  align-items: stretch;
 }
 
 .account-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  height: 100%;
 }
 
 .account-stack .module {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
 }
 
