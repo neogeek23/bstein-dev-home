@@ -74,20 +74,9 @@ const sections = [
           },
           {
             name: "Keycloak",
-            url: "https://sso.bstein.dev/realms/atlas/account",
+            url: "https://sso.bstein.dev/realms/atlas/account/#/security/signing-in",
             target: "_blank",
-            description: "Account security + MFA (2FA) settings.",
-          },
-        ],
-      },
-      {
-        title: "Infrastructure",
-        apps: [
-          {
-            name: "Vault",
-            url: "https://secret.bstein.dev",
-            target: "_blank",
-            description: "Secrets management for infrastructure and apps.",
+            description: "Account security + MFA (2FA) settings (Keycloak).",
           },
         ],
       },
@@ -161,6 +150,12 @@ const sections = [
         title: "Observability",
         apps: [
           { name: "Grafana", url: "https://metrics.bstein.dev", target: "_blank", description: "Dashboards and monitoring." },
+        ],
+      },
+      {
+        title: "Infra & Secrets",
+        apps: [
+          { name: "Vault", url: "https://secret.bstein.dev", target: "_blank", description: "Secrets management for infrastructure and apps." },
         ],
       },
     ],
