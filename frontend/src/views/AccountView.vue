@@ -125,6 +125,47 @@
 
         <div class="card module">
         <div class="module-head">
+          <h2>Vaultwarden</h2>
+          <span
+            class="pill mono"
+            :class="
+              vaultwarden.status === 'ready' || vaultwarden.status === 'already_present'
+                ? 'pill-ok'
+                : vaultwarden.status === 'unavailable' || vaultwarden.status === 'error'
+                  ? 'pill-bad'
+                  : ''
+            "
+          >
+            {{ vaultwarden.status }}
+          </span>
+        </div>
+        <p class="muted">
+          Password manager for Atlas accounts. Store your Element recovery key here. Signups are admin-provisioned.
+        </p>
+        <div class="kv">
+          <div class="row">
+            <span class="k mono">URL</span>
+            <a class="v mono link" href="https://vault.bstein.dev" target="_blank" rel="noreferrer">vault.bstein.dev</a>
+          </div>
+          <div class="row">
+            <span class="k mono">Username</span>
+            <span class="v mono">{{ vaultwarden.username }}</span>
+          </div>
+          <div class="row">
+            <span class="k mono">Synced</span>
+            <span class="v mono">{{ vaultwarden.syncedAt || "never" }}</span>
+          </div>
+        </div>
+        <div v-if="vaultwarden.status === 'invited'" class="hint mono">
+          Invitation created. Open Vaultwarden and complete setup by choosing a master password.
+        </div>
+        <div v-if="vaultwarden.error" class="error-box">
+          <div class="mono">{{ vaultwarden.error }}</div>
+        </div>
+      </div>
+
+        <div class="card module">
+        <div class="module-head">
           <h2>Jellyfin</h2>
           <span
             class="pill mono"
@@ -231,6 +272,13 @@ const jellyfin = reactive({
   error: "",
 });
 
+const vaultwarden = reactive({
+  status: "loading",
+  username: "",
+  syncedAt: "",
+  error: "",
+});
+
 const nextcloudMail = reactive({
   status: "loading",
   primaryEmail: "",
@@ -260,6 +308,7 @@ onMounted(() => {
     mailu.status = "login required";
     nextcloudMail.status = "login required";
     jellyfin.status = "login required";
+    vaultwarden.status = "login required";
   }
 });
 
@@ -271,6 +320,7 @@ watch(
       mailu.status = "login required";
       nextcloudMail.status = "login required";
       jellyfin.status = "login required";
+      vaultwarden.status = "login required";
       admin.enabled = false;
       admin.requests = [];
       return;
@@ -284,6 +334,7 @@ watch(
 async function refreshOverview() {
   mailu.error = "";
   jellyfin.error = "";
+  vaultwarden.error = "";
   nextcloudMail.error = "";
   try {
     const resp = await authFetch("/api/account/overview", {
@@ -302,6 +353,9 @@ async function refreshOverview() {
     nextcloudMail.primaryEmail = data.nextcloud_mail?.primary_email || "";
     nextcloudMail.accountCount = data.nextcloud_mail?.account_count || "";
     nextcloudMail.syncedAt = data.nextcloud_mail?.synced_at || "";
+    vaultwarden.status = data.vaultwarden?.status || "unknown";
+    vaultwarden.username = data.vaultwarden?.username || auth.email || auth.username;
+    vaultwarden.syncedAt = data.vaultwarden?.synced_at || "";
     jellyfin.status = data.jellyfin?.status || "ready";
     jellyfin.username = data.jellyfin?.username || auth.username;
     jellyfin.syncStatus = data.jellyfin?.sync_status || "";
@@ -309,12 +363,14 @@ async function refreshOverview() {
   } catch (err) {
     mailu.status = "unavailable";
     nextcloudMail.status = "unavailable";
+    vaultwarden.status = "unavailable";
     jellyfin.status = "unavailable";
     jellyfin.syncStatus = "";
     jellyfin.syncDetail = "";
     const message = err?.message ? `Failed to load account status (${err.message})` : "Failed to load account status.";
     mailu.error = message;
     nextcloudMail.error = message;
+    vaultwarden.error = message;
     jellyfin.error = message;
   }
 }

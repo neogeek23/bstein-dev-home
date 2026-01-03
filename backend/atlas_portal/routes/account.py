@@ -40,6 +40,9 @@ def register(app) -> None:
         nextcloud_mail_primary_email = ""
         nextcloud_mail_account_count = ""
         nextcloud_mail_synced_at = ""
+        vaultwarden_email = ""
+        vaultwarden_status = ""
+        vaultwarden_synced_at = ""
         jellyfin_status = "ready"
         jellyfin_sync_status = "unknown"
         jellyfin_sync_detail = ""
@@ -85,9 +88,31 @@ def register(app) -> None:
                         nextcloud_mail_synced_at = str(raw_synced[0])
                     elif isinstance(raw_synced, str) and raw_synced:
                         nextcloud_mail_synced_at = raw_synced
+                    raw_vw_email = attrs.get("vaultwarden_email")
+                    if isinstance(raw_vw_email, list) and raw_vw_email:
+                        vaultwarden_email = str(raw_vw_email[0])
+                    elif isinstance(raw_vw_email, str) and raw_vw_email:
+                        vaultwarden_email = raw_vw_email
+                    raw_vw_status = attrs.get("vaultwarden_status")
+                    if isinstance(raw_vw_status, list) and raw_vw_status:
+                        vaultwarden_status = str(raw_vw_status[0])
+                    elif isinstance(raw_vw_status, str) and raw_vw_status:
+                        vaultwarden_status = raw_vw_status
+                    raw_vw_synced = attrs.get("vaultwarden_synced_at")
+                    if isinstance(raw_vw_synced, list) and raw_vw_synced:
+                        vaultwarden_synced_at = str(raw_vw_synced[0])
+                    elif isinstance(raw_vw_synced, str) and raw_vw_synced:
+                        vaultwarden_synced_at = raw_vw_synced
 
                 user_id = user.get("id") if isinstance(user, dict) else None
-                if user_id and (not keycloak_email or not mailu_email or not mailu_app_password):
+                if user_id and (
+                    not keycloak_email
+                    or not mailu_email
+                    or not mailu_app_password
+                    or not vaultwarden_email
+                    or not vaultwarden_status
+                    or not vaultwarden_synced_at
+                ):
                     full = admin_client().get_user(str(user_id))
                     if not keycloak_email:
                         keycloak_email = str(full.get("email") or "")
@@ -124,14 +149,34 @@ def register(app) -> None:
                                 nextcloud_mail_synced_at = str(raw_synced[0])
                             elif isinstance(raw_synced, str) and raw_synced:
                                 nextcloud_mail_synced_at = raw_synced
+                        if not vaultwarden_email:
+                            raw_vw_email = attrs.get("vaultwarden_email")
+                            if isinstance(raw_vw_email, list) and raw_vw_email:
+                                vaultwarden_email = str(raw_vw_email[0])
+                            elif isinstance(raw_vw_email, str) and raw_vw_email:
+                                vaultwarden_email = raw_vw_email
+                        if not vaultwarden_status:
+                            raw_vw_status = attrs.get("vaultwarden_status")
+                            if isinstance(raw_vw_status, list) and raw_vw_status:
+                                vaultwarden_status = str(raw_vw_status[0])
+                            elif isinstance(raw_vw_status, str) and raw_vw_status:
+                                vaultwarden_status = raw_vw_status
+                        if not vaultwarden_synced_at:
+                            raw_vw_synced = attrs.get("vaultwarden_synced_at")
+                            if isinstance(raw_vw_synced, list) and raw_vw_synced:
+                                vaultwarden_synced_at = str(raw_vw_synced[0])
+                            elif isinstance(raw_vw_synced, str) and raw_vw_synced:
+                                vaultwarden_synced_at = raw_vw_synced
             except Exception:
                 mailu_status = "unavailable"
                 nextcloud_mail_status = "unavailable"
+                vaultwarden_status = "unavailable"
                 jellyfin_status = "unavailable"
                 jellyfin_sync_status = "unknown"
                 jellyfin_sync_detail = "unavailable"
 
         mailu_username = mailu_email or (f"{username}@{settings.MAILU_DOMAIN}" if username else "")
+        vaultwarden_username = vaultwarden_email or mailu_username
 
         if not mailu_app_password and mailu_status == "ready":
             mailu_status = "needs app password"
@@ -162,6 +207,9 @@ def register(app) -> None:
                 jellyfin_sync_status = "ok"
                 jellyfin_sync_detail = "LDAP-backed (Keycloak is source of truth)"
 
+        if not vaultwarden_status:
+            vaultwarden_status = "needs provisioning"
+
         return jsonify(
             {
                 "user": {"username": username, "email": keycloak_email, "groups": g.keycloak_groups},
@@ -171,6 +219,11 @@ def register(app) -> None:
                     "primary_email": nextcloud_mail_primary_email,
                     "account_count": nextcloud_mail_account_count,
                     "synced_at": nextcloud_mail_synced_at,
+                },
+                "vaultwarden": {
+                    "status": vaultwarden_status,
+                    "username": vaultwarden_username,
+                    "synced_at": vaultwarden_synced_at,
                 },
                 "jellyfin": {
                     "status": jellyfin_status,

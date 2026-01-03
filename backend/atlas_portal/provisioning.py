@@ -326,11 +326,39 @@ def provision_access_request(request_code: str) -> ProvisionResult:
             try:
                 if not user_id:
                     raise RuntimeError("missing user id")
-                result = invite_user(mailu_email or f"{username}@{settings.MAILU_DOMAIN}")
+                vaultwarden_email = mailu_email or f"{username}@{settings.MAILU_DOMAIN}"
+                try:
+                    full = admin_client().get_user(user_id)
+                    attrs = full.get("attributes") or {}
+                    override = None
+                    if isinstance(attrs, dict):
+                        raw = attrs.get("vaultwarden_email")
+                        if isinstance(raw, list):
+                            for item in raw:
+                                if isinstance(item, str) and item.strip():
+                                    override = item.strip()
+                                    break
+                        elif isinstance(raw, str) and raw.strip():
+                            override = raw.strip()
+                    if override:
+                        vaultwarden_email = override
+                except Exception:
+                    pass
+
+                result = invite_user(vaultwarden_email)
                 if result.ok:
                     _upsert_task(conn, request_code, "vaultwarden_invite", "ok", result.status)
                 else:
                     _upsert_task(conn, request_code, "vaultwarden_invite", "error", result.detail or result.status)
+
+                # Persist Vaultwarden association/status on the Keycloak user so the portal can display it quickly.
+                try:
+                    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    admin_client().set_user_attribute(username, "vaultwarden_email", vaultwarden_email)
+                    admin_client().set_user_attribute(username, "vaultwarden_status", result.status)
+                    admin_client().set_user_attribute(username, "vaultwarden_synced_at", now_iso)
+                except Exception:
+                    pass
             except Exception as exc:
                 _upsert_task(
                     conn,
