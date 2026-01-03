@@ -17,7 +17,7 @@ from ..db import connect, configured
 from ..keycloak import admin_client, require_auth
 from ..mailer import MailerError, access_request_verification_body, send_text_email
 from ..rate_limit import rate_limit_allow
-from ..provisioning import provision_tasks_complete
+from ..provisioning import provision_access_request, provision_tasks_complete
 from .. import settings
 
 
@@ -443,6 +443,19 @@ def register(app) -> None:
                 ).fetchone()
                 if not row:
                     return jsonify({"error": "not found"}), 404
+                current_status = _normalize_status(row.get("status") or "")
+                if current_status == "accounts_building":
+                    try:
+                        provision_access_request(code)
+                    except Exception:
+                        pass
+                    row = conn.execute(
+                        "SELECT status, username, initial_password, initial_password_revealed_at FROM access_requests WHERE request_code = %s",
+                        (code,),
+                    ).fetchone()
+                    if not row:
+                        return jsonify({"error": "not found"}), 404
+
                 status = _advance_status(conn, code, row.get("username") or "", row.get("status") or "")
                 response: dict[str, Any] = {
                     "ok": True,

@@ -40,12 +40,14 @@ def ensure_schema() -> None:
               decided_at TIMESTAMPTZ,
               decided_by TEXT,
               initial_password TEXT,
-              initial_password_revealed_at TIMESTAMPTZ
+              initial_password_revealed_at TIMESTAMPTZ,
+              provision_attempted_at TIMESTAMPTZ
             )
             """
         )
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS initial_password TEXT")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS initial_password_revealed_at TIMESTAMPTZ")
+        conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS provision_attempted_at TIMESTAMPTZ")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS email_verification_token_hash TEXT")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS email_verification_sent_at TIMESTAMPTZ")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ")
