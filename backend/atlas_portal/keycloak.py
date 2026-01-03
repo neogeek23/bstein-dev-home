@@ -155,8 +155,9 @@ class KeycloakAdminClient:
         if not isinstance(attrs, dict):
             attrs = {}
         attrs[key] = [value]
-        full["attributes"] = attrs
-        self.update_user(user_id, full)
+        # Keycloak rejects PUTs that include read-only fields from the GET payload (400 Bad Request).
+        # Update only the attributes we intend to change.
+        self.update_user(user_id, {"attributes": attrs})
 
     def get_group_id(self, group_name: str) -> str | None:
         cached = self._group_id_cache.get(group_name)

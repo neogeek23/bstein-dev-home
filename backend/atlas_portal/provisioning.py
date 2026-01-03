@@ -129,13 +129,20 @@ def provision_access_request(request_code: str) -> ProvisionResult:
             try:
                 full = admin_client().get_user(user_id)
                 attrs = full.get("attributes") or {}
+                mailu_from_attr: str | None = None
                 if isinstance(attrs, dict):
                     raw_mailu = attrs.get(MAILU_EMAIL_ATTR)
-                    if isinstance(raw_mailu, list) and raw_mailu and isinstance(raw_mailu[0], str):
-                        mailu_email = raw_mailu[0]
-                    elif isinstance(raw_mailu, str) and raw_mailu:
-                        mailu_email = raw_mailu
-                if not mailu_email:
+                    if isinstance(raw_mailu, list):
+                        for item in raw_mailu:
+                            if isinstance(item, str) and item.strip():
+                                mailu_from_attr = item.strip()
+                                break
+                    elif isinstance(raw_mailu, str) and raw_mailu.strip():
+                        mailu_from_attr = raw_mailu.strip()
+
+                if mailu_from_attr:
+                    mailu_email = mailu_from_attr
+                else:
                     mailu_email = f"{username}@{settings.MAILU_DOMAIN}"
                     admin_client().set_user_attribute(username, MAILU_EMAIL_ATTR, mailu_email)
             except Exception:
