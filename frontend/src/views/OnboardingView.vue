@@ -52,6 +52,24 @@
         <p class="muted">
           Your request is approved. Atlas is now preparing accounts and credentials. Check back in a minute.
         </p>
+        <div v-if="tasks.length" class="task-box">
+          <div class="module-head" style="margin-bottom: 10px;">
+            <h3>Automation</h3>
+            <span class="pill mono" :class="blocked ? 'pill-bad' : 'pill-ok'">
+              {{ blocked ? "blocked" : "running" }}
+            </span>
+          </div>
+          <ul class="task-list">
+            <li v-for="item in tasks" :key="item.task" class="task-row">
+              <span class="mono task-name">{{ item.task }}</span>
+              <span class="pill mono" :class="taskPillClass(item.status)">{{ item.status }}</span>
+              <span v-if="item.detail" class="mono task-detail">{{ item.detail }}</span>
+            </li>
+          </ul>
+          <p v-if="blocked" class="muted" style="margin-top: 10px;">
+            One or more automation steps failed. Fix the error above, then check again.
+          </p>
+        </div>
       </div>
 
       <div v-if="status === 'awaiting_onboarding' || status === 'ready'" class="steps">
@@ -215,6 +233,8 @@ const error = ref("");
 const onboarding = ref({ required_steps: [], completed_steps: [] });
 const initialPassword = ref("");
 const copied = ref(false);
+const tasks = ref([]);
+const blocked = ref(false);
 
 function statusLabel(value) {
   const key = (value || "").trim();
@@ -243,6 +263,14 @@ function isStepDone(step) {
   return Array.isArray(steps) ? steps.includes(step) : false;
 }
 
+function taskPillClass(status) {
+  const key = (status || "").trim();
+  if (key === "ok") return "pill-ok";
+  if (key === "error") return "pill-bad";
+  if (key === "pending") return "pill-warn";
+  return "pill-warn";
+}
+
 async function check() {
   if (loading.value) return;
   error.value = "";
@@ -258,11 +286,15 @@ async function check() {
     status.value = data.status || "unknown";
     requestUsername.value = data.username || "";
     onboarding.value = data.onboarding || { required_steps: [], completed_steps: [] };
+    tasks.value = Array.isArray(data.tasks) ? data.tasks : [];
+    blocked.value = Boolean(data.blocked);
     if (data.initial_password) {
       initialPassword.value = data.initial_password;
     }
   } catch (err) {
     error.value = err.message || "Failed to check status";
+    tasks.value = [];
+    blocked.value = false;
   } finally {
     loading.value = false;
   }
@@ -502,6 +534,39 @@ button.primary {
   border-radius: 14px;
   border: 1px solid rgba(255, 220, 120, 0.25);
   background: rgba(255, 220, 120, 0.06);
+}
+
+.task-box {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.task-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.task-row {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.task-name {
+  color: var(--text);
+}
+
+.task-detail {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .request-code-row {

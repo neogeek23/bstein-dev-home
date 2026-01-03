@@ -115,6 +115,22 @@
         <div v-if="onboardingUrl" class="actions" style="margin-top: 12px;">
           <a class="primary" :href="onboardingUrl">Continue onboarding</a>
         </div>
+
+        <div v-if="tasks.length" class="task-box">
+          <div class="module-head" style="margin-bottom: 10px;">
+            <h2>Automation</h2>
+            <span class="pill mono" :class="blocked ? 'pill-bad' : 'pill-ok'">
+              {{ blocked ? "blocked" : "running" }}
+            </span>
+          </div>
+          <ul class="task-list">
+            <li v-for="item in tasks" :key="item.task" class="task-row">
+              <span class="mono task-name">{{ item.task }}</span>
+              <span class="pill mono" :class="taskPillClass(item.status)">{{ item.status }}</span>
+              <span v-if="item.detail" class="mono task-detail">{{ item.detail }}</span>
+            </li>
+          </ul>
+        </div>
       </div>
 
       <div v-if="error" class="error-box">
@@ -172,6 +188,16 @@ const statusForm = reactive({
 const checking = ref(false);
 const status = ref("");
 const onboardingUrl = ref("");
+const tasks = ref([]);
+const blocked = ref(false);
+
+function taskPillClass(status) {
+  const key = (status || "").trim();
+  if (key === "ok") return "pill-ok";
+  if (key === "error") return "pill-bad";
+  if (key === "pending") return "pill-warn";
+  return "pill-warn";
+}
 
 async function submit() {
   if (submitting.value) return;
@@ -235,6 +261,8 @@ async function checkStatus() {
     error.value = "Request code should look like username~XXXXXXXXXX. Copy it from the submit step.";
     status.value = "unknown";
     onboardingUrl.value = "";
+    tasks.value = [];
+    blocked.value = false;
     return;
   }
   checking.value = true;
@@ -249,10 +277,14 @@ async function checkStatus() {
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     status.value = data.status || "unknown";
     onboardingUrl.value = data.onboarding_url || "";
+    tasks.value = Array.isArray(data.tasks) ? data.tasks : [];
+    blocked.value = Boolean(data.blocked);
   } catch (err) {
     error.value = err.message || "Failed to check status";
     status.value = "unknown";
     onboardingUrl.value = "";
+    tasks.value = [];
+    blocked.value = false;
   } finally {
     checking.value = false;
   }
@@ -459,5 +491,40 @@ h1 {
 
 .pill-warn {
   border-color: rgba(255, 220, 120, 0.25);
+}
+</style>
+
+<style scoped>
+.task-box {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.task-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.task-row {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.task-name {
+  color: var(--text);
+}
+
+.task-detail {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 </style>

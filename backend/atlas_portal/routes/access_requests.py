@@ -462,6 +462,40 @@ def register(app) -> None:
                     "status": status,
                     "username": row.get("username") or "",
                 }
+                task_rows = conn.execute(
+                    """
+                    SELECT task, status, detail, updated_at
+                    FROM access_request_tasks
+                    WHERE request_code = %s
+                    ORDER BY task
+                    """,
+                    (code,),
+                ).fetchall()
+                if task_rows:
+                    tasks: list[dict[str, Any]] = []
+                    blocked = False
+                    for task_row in task_rows:
+                        task_name = task_row.get("task") if isinstance(task_row, dict) else None
+                        task_status = task_row.get("status") if isinstance(task_row, dict) else None
+                        detail = task_row.get("detail") if isinstance(task_row, dict) else None
+                        updated_at = task_row.get("updated_at") if isinstance(task_row, dict) else None
+
+                        if isinstance(task_status, str) and task_status == "error":
+                            blocked = True
+
+                        task_payload: dict[str, Any] = {
+                            "task": task_name or "",
+                            "status": task_status or "",
+                        }
+                        if isinstance(detail, str) and detail:
+                            task_payload["detail"] = detail
+                        if isinstance(updated_at, datetime):
+                            task_payload["updated_at"] = updated_at.astimezone(timezone.utc).isoformat()
+                        tasks.append(task_payload)
+
+                    response["tasks"] = tasks
+                    response["automation_complete"] = provision_tasks_complete(conn, code)
+                    response["blocked"] = blocked
                 if status in {"awaiting_onboarding", "ready"}:
                     password = row.get("initial_password")
                     revealed_at = row.get("initial_password_revealed_at")
