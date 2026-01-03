@@ -204,6 +204,19 @@ class KeycloakAdminClient:
             )
             resp.raise_for_status()
 
+    def get_user_credentials(self, user_id: str) -> list[dict[str, Any]]:
+        url = (
+            f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}"
+            f"/users/{quote(user_id, safe='')}/credentials"
+        )
+        with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
+            resp = client.get(url, headers=self._headers())
+            resp.raise_for_status()
+            data = resp.json()
+            if not isinstance(data, list):
+                return []
+            return [item for item in data if isinstance(item, dict)]
+
 
 _OIDC: KeycloakOIDC | None = None
 _ADMIN: KeycloakAdminClient | None = None

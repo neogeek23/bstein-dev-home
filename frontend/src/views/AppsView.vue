@@ -72,6 +72,12 @@ const sections = [
             target: "_blank",
             description: "Password manager (Bitwarden-compatible).",
           },
+          {
+            name: "Keycloak",
+            url: "https://sso.bstein.dev/realms/atlas/account",
+            target: "_blank",
+            description: "Account security + MFA (2FA) settings.",
+          },
         ],
       },
       {

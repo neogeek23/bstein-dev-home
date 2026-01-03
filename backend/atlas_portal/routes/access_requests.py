@@ -41,10 +41,14 @@ def _client_ip() -> str:
 
 ONBOARDING_STEPS: tuple[str, ...] = (
     "keycloak_password_changed",
+    "keycloak_mfa_configured",
     "vaultwarden_master_password",
     "element_recovery_key",
     "element_recovery_key_stored",
 )
+
+KEYCLOAK_MANAGED_STEPS: set[str] = {"keycloak_password_changed", "keycloak_mfa_configured"}
+KEYCLOAK_OTP_CRED_TYPES: set[str] = {"otp", "totp"}
 
 
 def _normalize_status(status: str) -> str:
@@ -65,6 +69,57 @@ def _fetch_completed_onboarding_steps(conn, request_code: str) -> set[str]:
         if isinstance(step, str) and step:
             completed.add(step)
     return completed
+
+
+def _auto_completed_keycloak_steps(username: str) -> set[str]:
+    if not username:
+        return set()
+    if not admin_client().ready():
+        return set()
+
+    completed: set[str] = set()
+    try:
+        user = admin_client().find_user(username) or {}
+        user_id = user.get("id") if isinstance(user, dict) else None
+        if not isinstance(user_id, str) or not user_id:
+            return set()
+
+        full = {}
+        try:
+            full = admin_client().get_user(user_id)
+        except Exception:
+            full = user if isinstance(user, dict) else {}
+
+        actions = full.get("requiredActions")
+        required_actions: set[str] = set()
+        if isinstance(actions, list):
+            required_actions = {a for a in actions if isinstance(a, str)}
+
+        if "UPDATE_PASSWORD" not in required_actions:
+            completed.add("keycloak_password_changed")
+
+        otp_present = False
+        try:
+            creds = admin_client().get_user_credentials(user_id)
+            for cred in creds:
+                ctype = cred.get("type") if isinstance(cred, dict) else None
+                if isinstance(ctype, str) and ctype.lower() in KEYCLOAK_OTP_CRED_TYPES:
+                    otp_present = True
+                    break
+        except Exception:
+            otp_present = False
+
+        if otp_present or "CONFIGURE_TOTP" not in required_actions:
+            completed.add("keycloak_mfa_configured")
+    except Exception:
+        return set()
+
+    return completed
+
+
+def _completed_onboarding_steps(conn, request_code: str, username: str) -> set[str]:
+    completed = _fetch_completed_onboarding_steps(conn, request_code)
+    return completed | _auto_completed_keycloak_steps(username)
 
 
 def _automation_ready(conn, request_code: str, username: str) -> bool:
@@ -112,7 +167,7 @@ def _advance_status(conn, request_code: str, username: str, status: str) -> str:
         return "awaiting_onboarding"
 
     if status == "awaiting_onboarding":
-        completed = _fetch_completed_onboarding_steps(conn, request_code)
+        completed = _completed_onboarding_steps(conn, request_code, username)
         if set(ONBOARDING_STEPS).issubset(completed):
             conn.execute(
                 "UPDATE access_requests SET status = 'ready' WHERE request_code = %s AND status = 'awaiting_onboarding'",
@@ -260,7 +315,7 @@ def register(app) -> None:
                 if status in {"awaiting_onboarding", "ready"}:
                     response["onboarding_url"] = f"/onboarding?code={code}"
                 if status in {"awaiting_onboarding", "ready"}:
-                    completed = sorted(_fetch_completed_onboarding_steps(conn, code))
+                    completed = sorted(_completed_onboarding_steps(conn, code, row.get("username") or ""))
                     response["onboarding"] = {
                         "required_steps": list(ONBOARDING_STEPS),
                         "completed_steps": completed,
@@ -284,6 +339,8 @@ def register(app) -> None:
             return jsonify({"error": "request_code is required"}), 400
         if step not in ONBOARDING_STEPS:
             return jsonify({"error": "invalid step"}), 400
+        if step in KEYCLOAK_MANAGED_STEPS:
+            return jsonify({"error": "step is managed by keycloak"}), 400
 
         username = getattr(g, "keycloak_username", "") or ""
         if not username:
@@ -325,7 +382,7 @@ def register(app) -> None:
 
                 # Re-evaluate completion to update request status to ready if applicable.
                 status = _advance_status(conn, code, username, status)
-                completed_steps = sorted(_fetch_completed_onboarding_steps(conn, code))
+                completed_steps = sorted(_completed_onboarding_steps(conn, code, username))
         except Exception:
             return jsonify({"error": "failed to update onboarding"}), 502
 
