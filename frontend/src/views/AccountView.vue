@@ -89,6 +89,38 @@
         <div v-if="mailu.error" class="error-box">
           <div class="mono">{{ mailu.error }}</div>
         </div>
+
+        <div class="divider"></div>
+
+        <div class="module-head subhead">
+          <h3>Nextcloud Mail</h3>
+          <span class="pill mono">{{ nextcloudMail.status }}</span>
+        </div>
+        <p class="muted">
+          Syncs your Nextcloud Mail app with your Mailu mailbox (dedupes accounts and keeps the app password updated).
+        </p>
+        <div class="kv">
+          <div class="row">
+            <span class="k mono">Primary</span>
+            <span class="v mono">{{ nextcloudMail.primaryEmail || mailu.username }}</span>
+          </div>
+          <div class="row">
+            <span class="k mono">Accounts</span>
+            <span class="v mono">{{ nextcloudMail.accountCount || "0" }}</span>
+          </div>
+          <div class="row">
+            <span class="k mono">Synced</span>
+            <span class="v mono">{{ nextcloudMail.syncedAt || "never" }}</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill mono" type="button" :disabled="nextcloudMail.syncing" @click="syncNextcloudMail">
+            {{ nextcloudMail.syncing ? "Syncing..." : "Sync Nextcloud Mail now" }}
+          </button>
+        </div>
+        <div v-if="nextcloudMail.error" class="error-box">
+          <div class="mono">{{ nextcloudMail.error }}</div>
+        </div>
       </div>
 
         <div class="card module">
@@ -199,6 +231,15 @@ const jellyfin = reactive({
   error: "",
 });
 
+const nextcloudMail = reactive({
+  status: "loading",
+  primaryEmail: "",
+  accountCount: "",
+  syncedAt: "",
+  syncing: false,
+  error: "",
+});
+
 const admin = reactive({
   enabled: false,
   loading: false,
@@ -217,6 +258,7 @@ onMounted(() => {
     refreshAdminRequests();
   } else {
     mailu.status = "login required";
+    nextcloudMail.status = "login required";
     jellyfin.status = "login required";
   }
 });
@@ -227,6 +269,7 @@ watch(
     if (!ready) return;
     if (!authenticated) {
       mailu.status = "login required";
+      nextcloudMail.status = "login required";
       jellyfin.status = "login required";
       admin.enabled = false;
       admin.requests = [];
@@ -241,6 +284,7 @@ watch(
 async function refreshOverview() {
   mailu.error = "";
   jellyfin.error = "";
+  nextcloudMail.error = "";
   try {
     const resp = await authFetch("/api/account/overview", {
       headers: { Accept: "application/json" },
@@ -254,17 +298,23 @@ async function refreshOverview() {
     mailu.status = data.mailu?.status || "ready";
     mailu.username = data.mailu?.username || auth.email || auth.username;
     mailu.currentPassword = data.mailu?.app_password || "";
+    nextcloudMail.status = data.nextcloud_mail?.status || "unknown";
+    nextcloudMail.primaryEmail = data.nextcloud_mail?.primary_email || "";
+    nextcloudMail.accountCount = data.nextcloud_mail?.account_count || "";
+    nextcloudMail.syncedAt = data.nextcloud_mail?.synced_at || "";
     jellyfin.status = data.jellyfin?.status || "ready";
     jellyfin.username = data.jellyfin?.username || auth.username;
     jellyfin.syncStatus = data.jellyfin?.sync_status || "";
     jellyfin.syncDetail = data.jellyfin?.sync_detail || "";
   } catch (err) {
     mailu.status = "unavailable";
+    nextcloudMail.status = "unavailable";
     jellyfin.status = "unavailable";
     jellyfin.syncStatus = "";
     jellyfin.syncDetail = "";
     const message = err?.message ? `Failed to load account status (${err.message})` : "Failed to load account status.";
     mailu.error = message;
+    nextcloudMail.error = message;
     jellyfin.error = message;
   }
 }
@@ -320,10 +370,30 @@ async function rotateMailu() {
     } else {
       mailu.status = "updated";
     }
+    await refreshOverview();
   } catch (err) {
     mailu.error = err.message || "Rotation failed";
   } finally {
     mailu.rotating = false;
+  }
+}
+
+async function syncNextcloudMail() {
+  nextcloudMail.error = "";
+  nextcloudMail.syncing = true;
+  try {
+    const resp = await authFetch("/api/account/nextcloud/mail/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ wait: true }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
+    await refreshOverview();
+  } catch (err) {
+    nextcloudMail.error = err.message || "Sync failed";
+  } finally {
+    nextcloudMail.syncing = false;
   }
 }
 
@@ -422,6 +492,17 @@ async function copy(key, text) {
   align-items: center;
   justify-content: flex-end;
   gap: 24px;
+}
+
+.divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 18px 0;
+}
+
+.subhead h3 {
+  margin: 0;
+  font-size: 16px;
 }
 
 .eyebrow {

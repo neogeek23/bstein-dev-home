@@ -10,6 +10,7 @@ import httpx
 from . import settings
 from .db import connect
 from .keycloak import admin_client
+from .nextcloud_mail_sync import trigger as trigger_nextcloud_mail_sync
 from .utils import random_password
 from .vaultwarden import invite_user
 
@@ -22,6 +23,7 @@ REQUIRED_PROVISION_TASKS: tuple[str, ...] = (
     "keycloak_groups",
     "mailu_app_password",
     "mailu_sync",
+    "nextcloud_mail_sync",
     "vaultwarden_invite",
 )
 
@@ -305,6 +307,20 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                     _upsert_task(conn, request_code, "mailu_sync", "ok", None)
             except Exception as exc:
                 _upsert_task(conn, request_code, "mailu_sync", "error", _safe_error_detail(exc, "failed to sync mailu"))
+
+            # Task: trigger Nextcloud mail sync if configured
+            try:
+                if not settings.NEXTCLOUD_NAMESPACE or not settings.NEXTCLOUD_MAIL_SYNC_CRONJOB:
+                    _upsert_task(conn, request_code, "nextcloud_mail_sync", "ok", "sync disabled")
+                else:
+                    result = trigger_nextcloud_mail_sync(username, wait=True)
+                    if isinstance(result, dict) and result.get("status") == "ok":
+                        _upsert_task(conn, request_code, "nextcloud_mail_sync", "ok", None)
+                    else:
+                        status_val = result.get("status") if isinstance(result, dict) else "error"
+                        _upsert_task(conn, request_code, "nextcloud_mail_sync", "error", str(status_val))
+            except Exception as exc:
+                _upsert_task(conn, request_code, "nextcloud_mail_sync", "error", _safe_error_detail(exc, "failed to sync nextcloud"))
 
             # Task: ensure Vaultwarden account exists (invite flow)
             try:

@@ -5,10 +5,11 @@ import time
 from typing import Any
 
 import httpx
-from flask import jsonify, g
+from flask import jsonify, g, request
 
 from .. import settings
 from ..keycloak import admin_client, require_auth, require_account_access
+from ..nextcloud_mail_sync import trigger as trigger_nextcloud_mail_sync
 from ..utils import random_password
 
 
@@ -35,6 +36,10 @@ def register(app) -> None:
         mailu_email = ""
         mailu_app_password = ""
         mailu_status = "ready"
+        nextcloud_mail_status = "unknown"
+        nextcloud_mail_primary_email = ""
+        nextcloud_mail_account_count = ""
+        nextcloud_mail_synced_at = ""
         jellyfin_status = "ready"
         jellyfin_sync_status = "unknown"
         jellyfin_sync_detail = ""
@@ -65,6 +70,21 @@ def register(app) -> None:
                         mailu_app_password = str(raw_pw[0])
                     elif isinstance(raw_pw, str) and raw_pw:
                         mailu_app_password = raw_pw
+                    raw_primary = attrs.get("nextcloud_mail_primary_email")
+                    if isinstance(raw_primary, list) and raw_primary:
+                        nextcloud_mail_primary_email = str(raw_primary[0])
+                    elif isinstance(raw_primary, str) and raw_primary:
+                        nextcloud_mail_primary_email = raw_primary
+                    raw_count = attrs.get("nextcloud_mail_account_count")
+                    if isinstance(raw_count, list) and raw_count:
+                        nextcloud_mail_account_count = str(raw_count[0])
+                    elif isinstance(raw_count, str) and raw_count:
+                        nextcloud_mail_account_count = raw_count
+                    raw_synced = attrs.get("nextcloud_mail_synced_at")
+                    if isinstance(raw_synced, list) and raw_synced:
+                        nextcloud_mail_synced_at = str(raw_synced[0])
+                    elif isinstance(raw_synced, str) and raw_synced:
+                        nextcloud_mail_synced_at = raw_synced
 
                 user_id = user.get("id") if isinstance(user, dict) else None
                 if user_id and (not keycloak_email or not mailu_email or not mailu_app_password):
@@ -86,8 +106,27 @@ def register(app) -> None:
                                 mailu_app_password = str(raw_pw[0])
                             elif isinstance(raw_pw, str) and raw_pw:
                                 mailu_app_password = raw_pw
+                        if not nextcloud_mail_primary_email:
+                            raw_primary = attrs.get("nextcloud_mail_primary_email")
+                            if isinstance(raw_primary, list) and raw_primary:
+                                nextcloud_mail_primary_email = str(raw_primary[0])
+                            elif isinstance(raw_primary, str) and raw_primary:
+                                nextcloud_mail_primary_email = raw_primary
+                        if not nextcloud_mail_account_count:
+                            raw_count = attrs.get("nextcloud_mail_account_count")
+                            if isinstance(raw_count, list) and raw_count:
+                                nextcloud_mail_account_count = str(raw_count[0])
+                            elif isinstance(raw_count, str) and raw_count:
+                                nextcloud_mail_account_count = raw_count
+                        if not nextcloud_mail_synced_at:
+                            raw_synced = attrs.get("nextcloud_mail_synced_at")
+                            if isinstance(raw_synced, list) and raw_synced:
+                                nextcloud_mail_synced_at = str(raw_synced[0])
+                            elif isinstance(raw_synced, str) and raw_synced:
+                                nextcloud_mail_synced_at = raw_synced
             except Exception:
                 mailu_status = "unavailable"
+                nextcloud_mail_status = "unavailable"
                 jellyfin_status = "unavailable"
                 jellyfin_sync_status = "unknown"
                 jellyfin_sync_detail = "unavailable"
@@ -96,6 +135,16 @@ def register(app) -> None:
 
         if not mailu_app_password and mailu_status == "ready":
             mailu_status = "needs app password"
+
+        if nextcloud_mail_status == "unknown":
+            try:
+                count_val = int(nextcloud_mail_account_count) if nextcloud_mail_account_count else 0
+            except ValueError:
+                count_val = 0
+            if count_val > 0:
+                nextcloud_mail_status = "ready"
+            else:
+                nextcloud_mail_status = "needs sync"
 
         if jellyfin_status == "ready":
             ldap_reachable = _tcp_check(
@@ -117,6 +166,12 @@ def register(app) -> None:
             {
                 "user": {"username": username, "email": keycloak_email, "groups": g.keycloak_groups},
                 "mailu": {"status": mailu_status, "username": mailu_username, "app_password": mailu_app_password},
+                "nextcloud_mail": {
+                    "status": nextcloud_mail_status,
+                    "primary_email": nextcloud_mail_primary_email,
+                    "account_count": nextcloud_mail_account_count,
+                    "synced_at": nextcloud_mail_synced_at,
+                },
                 "jellyfin": {
                     "status": jellyfin_status,
                     "username": username,
@@ -161,11 +216,40 @@ def register(app) -> None:
             except Exception:
                 sync_error = "sync request failed"
 
+        nextcloud_sync: dict[str, Any] = {"status": "skipped"}
+        try:
+            nextcloud_sync = trigger_nextcloud_mail_sync(username, wait=True)
+        except Exception:
+            nextcloud_sync = {"status": "error"}
+
         return jsonify(
             {
                 "password": password,
                 "sync_enabled": sync_enabled,
                 "sync_ok": sync_ok,
                 "sync_error": sync_error,
+                "nextcloud_sync": nextcloud_sync,
             }
         )
+
+    @app.route("/api/account/nextcloud/mail/sync", methods=["POST"])
+    @require_auth
+    def account_nextcloud_mail_sync() -> Any:
+        ok, resp = require_account_access()
+        if not ok:
+            return resp
+        if not admin_client().ready():
+            return jsonify({"error": "server not configured"}), 503
+
+        username = g.keycloak_username
+        if not username:
+            return jsonify({"error": "missing username"}), 400
+
+        payload = request.get_json(silent=True) or {}
+        wait = bool(payload.get("wait", True))
+
+        try:
+            result = trigger_nextcloud_mail_sync(username, wait=wait)
+            return jsonify(result)
+        except Exception:
+            return jsonify({"error": "failed to sync nextcloud mail"}), 502
