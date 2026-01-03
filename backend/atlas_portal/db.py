@@ -33,6 +33,9 @@ def ensure_schema() -> None:
               contact_email TEXT,
               note TEXT,
               status TEXT NOT NULL,
+              email_verification_token_hash TEXT,
+              email_verification_sent_at TIMESTAMPTZ,
+              email_verified_at TIMESTAMPTZ,
               created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
               decided_at TIMESTAMPTZ,
               decided_by TEXT,
@@ -43,6 +46,9 @@ def ensure_schema() -> None:
         )
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS initial_password TEXT")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS initial_password_revealed_at TIMESTAMPTZ")
+        conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS email_verification_token_hash TEXT")
+        conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS email_verification_sent_at TIMESTAMPTZ")
+        conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS access_request_tasks (

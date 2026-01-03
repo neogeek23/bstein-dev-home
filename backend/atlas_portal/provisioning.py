@@ -12,6 +12,7 @@ from .utils import random_password
 from .vaultwarden import invite_user
 
 
+MAILU_EMAIL_ATTR = "mailu_email"
 MAILU_APP_PASSWORD_ATTR = "mailu_app_password"
 REQUIRED_PROVISION_TASKS: tuple[str, ...] = (
     "keycloak_user",
@@ -78,7 +79,12 @@ def provision_access_request(request_code: str) -> ProvisionResult:
     with connect() as conn:
         row = conn.execute(
             """
-            SELECT username, contact_email, status, initial_password, initial_password_revealed_at
+            SELECT username,
+                   contact_email,
+                   email_verified_at,
+                   status,
+                   initial_password,
+                   initial_password_revealed_at
             FROM access_requests
             WHERE request_code = %s
             """,
@@ -89,6 +95,7 @@ def provision_access_request(request_code: str) -> ProvisionResult:
 
         username = str(row.get("username") or "")
         contact_email = str(row.get("contact_email") or "")
+        email_verified_at = row.get("email_verified_at")
         status = str(row.get("status") or "")
         initial_password = row.get("initial_password")
         revealed_at = row.get("initial_password_revealed_at")
@@ -97,24 +104,43 @@ def provision_access_request(request_code: str) -> ProvisionResult:
             return ProvisionResult(ok=False, status=status or "unknown")
 
         user_id = ""
+        mailu_email = f"{username}@{settings.MAILU_DOMAIN}"
 
         # Task: ensure Keycloak user exists
         try:
             user = admin_client().find_user(username)
             if not user:
-                email = contact_email.strip() or f"{username}@{settings.MAILU_DOMAIN}"
+                email = contact_email.strip()
+                if not email:
+                    raise RuntimeError("contact email missing")
                 payload = {
                     "username": username,
                     "enabled": True,
                     "email": email,
-                    "emailVerified": False,
+                    "emailVerified": bool(email_verified_at),
                     "requiredActions": ["CONFIGURE_TOTP"],
+                    "attributes": {MAILU_EMAIL_ATTR: [mailu_email]},
                 }
                 created_id = admin_client().create_user(payload)
                 user = admin_client().get_user(created_id)
             user_id = str((user or {}).get("id") or "")
             if not user_id:
                 raise RuntimeError("user id missing")
+            try:
+                full = admin_client().get_user(user_id)
+                attrs = full.get("attributes") or {}
+                if isinstance(attrs, dict):
+                    raw_mailu = attrs.get(MAILU_EMAIL_ATTR)
+                    if isinstance(raw_mailu, list) and raw_mailu and isinstance(raw_mailu[0], str):
+                        mailu_email = raw_mailu[0]
+                    elif isinstance(raw_mailu, str) and raw_mailu:
+                        mailu_email = raw_mailu
+                if not mailu_email:
+                    mailu_email = f"{username}@{settings.MAILU_DOMAIN}"
+                    admin_client().set_user_attribute(username, MAILU_EMAIL_ATTR, mailu_email)
+            except Exception:
+                # Non-fatal: Mailu sync will fall back to username@domain.
+                mailu_email = f"{username}@{settings.MAILU_DOMAIN}"
             _upsert_task(conn, request_code, "keycloak_user", "ok", None)
         except Exception:
             _upsert_task(conn, request_code, "keycloak_user", "error", "failed to ensure user")
@@ -201,15 +227,7 @@ def provision_access_request(request_code: str) -> ProvisionResult:
         # Task: ensure Vaultwarden account exists (invite flow)
         try:
             if user_id:
-                full = admin_client().get_user(user_id)
-                keycloak_email = str(full.get("email") or "")
-                email = ""
-                if keycloak_email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
-                    email = keycloak_email
-                else:
-                    email = f"{username}@{settings.MAILU_DOMAIN}"
-
-                result = invite_user(email)
+                result = invite_user(mailu_email or f"{username}@{settings.MAILU_DOMAIN}")
                 if result.ok:
                     _upsert_task(conn, request_code, "vaultwarden_invite", "ok", result.status)
                 else:

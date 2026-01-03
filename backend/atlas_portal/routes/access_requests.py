@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+import hashlib
+import hmac
 import re
 import secrets
 import string
 from typing import Any
+from urllib.parse import quote
 
 from flask import jsonify, request, g
 
@@ -11,6 +15,7 @@ import psycopg
 
 from ..db import connect, configured
 from ..keycloak import admin_client, require_auth
+from ..mailer import MailerError, access_request_verification_body, send_text_email
 from ..rate_limit import rate_limit_allow
 from ..provisioning import provision_tasks_complete
 from .. import settings
@@ -37,6 +42,18 @@ def _client_ip() -> str:
     if x_real_ip:
         return x_real_ip
     return request.remote_addr or "unknown"
+
+
+EMAIL_VERIFY_PENDING_STATUS = "pending_email_verification"
+
+
+def _hash_verification_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _verify_url(request_code: str, token: str) -> str:
+    base = settings.PORTAL_PUBLIC_BASE_URL.rstrip("/")
+    return f"{base}/request-access?code={quote(request_code)}&verify={quote(token)}"
 
 
 ONBOARDING_STEPS: tuple[str, ...] = (
@@ -207,8 +224,12 @@ def register(app) -> None:
             return jsonify({"error": "username must be 3-32 characters"}), 400
         if not re.fullmatch(r"[a-zA-Z0-9._-]+", username):
             return jsonify({"error": "username contains invalid characters"}), 400
-        if email and "@" not in email:
+        if not email:
+            return jsonify({"error": "email is required"}), 400
+        if "@" not in email:
             return jsonify({"error": "invalid email"}), 400
+        if email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
+            return jsonify({"error": "email must be an external address"}), 400
 
         if admin_client().ready() and admin_client().find_user(username):
             return jsonify({"error": "username already exists"}), 409
@@ -219,25 +240,60 @@ def register(app) -> None:
                     """
                     SELECT request_code, status
                     FROM access_requests
-                    WHERE username = %s AND status = 'pending'
+                    WHERE username = %s AND status IN (%s, 'pending')
                     ORDER BY created_at DESC
                     LIMIT 1
                     """,
-                    (username,),
+                    (username, EMAIL_VERIFY_PENDING_STATUS),
                 ).fetchone()
                 if existing:
-                    return jsonify({"ok": True, "request_code": existing["request_code"], "status": existing["status"]})
+                    existing_status = str(existing.get("status") or "")
+                    request_code = str(existing.get("request_code") or "")
+                    if existing_status != EMAIL_VERIFY_PENDING_STATUS:
+                        return jsonify({"ok": True, "request_code": request_code, "status": existing_status})
+
+                    token = secrets.token_urlsafe(24)
+                    token_hash = _hash_verification_token(token)
+                    conn.execute(
+                        """
+                        UPDATE access_requests
+                        SET contact_email = %s,
+                            note = %s,
+                            email_verification_token_hash = %s,
+                            email_verification_sent_at = NOW(),
+                            email_verified_at = NULL
+                        WHERE request_code = %s AND status = %s
+                        """,
+                        (email, note or None, token_hash, request_code, EMAIL_VERIFY_PENDING_STATUS),
+                    )
+
+                    verify_url = _verify_url(request_code, token)
+                    try:
+                        send_text_email(
+                            to_addr=email,
+                            subject="Atlas: confirm your email",
+                            body=access_request_verification_body(request_code=request_code, verify_url=verify_url),
+                        )
+                    except MailerError:
+                        return (
+                            jsonify({"error": "failed to send verification email", "request_code": request_code}),
+                            502,
+                        )
+                    return jsonify({"ok": True, "request_code": request_code, "status": EMAIL_VERIFY_PENDING_STATUS})
 
                 request_code = _random_request_code(username)
+                token = secrets.token_urlsafe(24)
+                token_hash = _hash_verification_token(token)
                 try:
                     conn.execute(
                         """
                         INSERT INTO access_requests
-                          (request_code, username, contact_email, note, status)
+                          (request_code, username, contact_email, note, status,
+                           email_verification_token_hash, email_verification_sent_at)
                         VALUES
-                          (%s, %s, %s, %s, 'pending')
+                          (%s, %s, %s, %s, %s, %s, NOW())
                         """,
-                        (request_code, username, email or None, note or None),
+                        (request_code, username, email, note or None, EMAIL_VERIFY_PENDING_STATUS, token_hash),
                     )
                 except psycopg.errors.UniqueViolation:
                     conn.rollback()
@@ -245,19 +301,109 @@ def register(app) -> None:
                         """
                         SELECT request_code, status
                         FROM access_requests
-                        WHERE username = %s AND status = 'pending'
+                        WHERE username = %s AND status IN (%s, 'pending')
                         ORDER BY created_at DESC
                         LIMIT 1
                         """,
-                        (username,),
+                        (username, EMAIL_VERIFY_PENDING_STATUS),
                     ).fetchone()
                     if not existing:
                         raise
                     return jsonify({"ok": True, "request_code": existing["request_code"], "status": existing["status"]})
+
+                verify_url = _verify_url(request_code, token)
+                try:
+                    send_text_email(
+                        to_addr=email,
+                        subject="Atlas: confirm your email",
+                        body=access_request_verification_body(request_code=request_code, verify_url=verify_url),
+                    )
+                except MailerError:
+                    return jsonify({"error": "failed to send verification email", "request_code": request_code}), 502
         except Exception:
             return jsonify({"error": "failed to submit request"}), 502
 
-        return jsonify({"ok": True, "request_code": request_code})
+        return jsonify({"ok": True, "request_code": request_code, "status": EMAIL_VERIFY_PENDING_STATUS})
+
+    @app.route("/api/access/request/verify", methods=["POST"])
+    def request_access_verify() -> Any:
+        if not settings.ACCESS_REQUEST_ENABLED:
+            return jsonify({"error": "request access disabled"}), 503
+        if not configured():
+            return jsonify({"error": "server not configured"}), 503
+
+        ip = _client_ip()
+        if not rate_limit_allow(
+            ip,
+            key="access_request_verify",
+            limit=60,
+            window_sec=60,
+        ):
+            return jsonify({"error": "rate limited"}), 429
+
+        payload = request.get_json(silent=True) or {}
+        code = (payload.get("request_code") or payload.get("code") or "").strip()
+        token = (payload.get("token") or payload.get("verify") or "").strip()
+        if not code:
+            return jsonify({"error": "request_code is required"}), 400
+        if not token:
+            return jsonify({"error": "token is required"}), 400
+
+        if not rate_limit_allow(
+            f"{ip}:{code}",
+            key="access_request_verify_code",
+            limit=30,
+            window_sec=60,
+        ):
+            return jsonify({"error": "rate limited"}), 429
+
+        try:
+            with connect() as conn:
+                row = conn.execute(
+                    """
+                    SELECT status, email_verification_token_hash, email_verification_sent_at, email_verified_at
+                    FROM access_requests
+                    WHERE request_code = %s
+                    """,
+                    (code,),
+                ).fetchone()
+                if not row:
+                    return jsonify({"error": "not found"}), 404
+
+                status = _normalize_status(row.get("status") or "")
+                if status != EMAIL_VERIFY_PENDING_STATUS:
+                    return jsonify({"ok": True, "status": status})
+
+                stored_hash = str(row.get("email_verification_token_hash") or "")
+                if not stored_hash:
+                    return jsonify({"error": "verification token missing"}), 409
+
+                provided_hash = _hash_verification_token(token)
+                if not hmac.compare_digest(stored_hash, provided_hash):
+                    return jsonify({"error": "invalid token"}), 401
+
+                sent_at = row.get("email_verification_sent_at")
+                if isinstance(sent_at, datetime):
+                    now = datetime.now(timezone.utc)
+                    if sent_at.tzinfo is None:
+                        sent_at = sent_at.replace(tzinfo=timezone.utc)
+                    age_sec = (now - sent_at).total_seconds()
+                    if age_sec > settings.ACCESS_REQUEST_EMAIL_VERIFY_TTL_SEC:
+                        return jsonify({"error": "verification token expired"}), 410
+
+                conn.execute(
+                    """
+                    UPDATE access_requests
+                    SET status = 'pending',
+                        email_verified_at = NOW(),
+                        email_verification_token_hash = NULL
+                    WHERE request_code = %s AND status = %s
+                    """,
+                    (code, EMAIL_VERIFY_PENDING_STATUS),
+                )
+                return jsonify({"ok": True, "status": "pending"})
+        except Exception:
+            return jsonify({"error": "failed to verify"}), 502
 
     @app.route("/api/access/request/status", methods=["POST"])
     def request_access_status() -> Any:

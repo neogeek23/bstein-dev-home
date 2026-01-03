@@ -19,7 +19,7 @@
       </div>
 
       <p class="muted">
-        This creates a pending request in Atlas. If approved, check your request code for an onboarding link to complete setup.
+        Requests require a verified external email so Keycloak can support account recovery. After verification, an admin can approve your account.
       </p>
 
       <form class="form" @submit.prevent="submit" v-if="!submitted">
@@ -37,15 +37,17 @@
         </label>
 
         <label class="field">
-          <span class="label mono">Email (optional)</span>
+          <span class="label mono">Email</span>
           <input
             v-model="form.email"
             class="input mono"
             type="email"
             autocomplete="email"
-            placeholder="you@example.com (optional)"
+            placeholder="you@example.com"
             :disabled="submitting"
+            required
           />
+          <span class="hint mono">Must be an external address (not @{{ mailDomain }})</span>
         </label>
 
         <label class="field">
@@ -70,7 +72,7 @@
       <div v-else class="success-box">
         <div class="mono">Request submitted.</div>
         <div class="muted">
-          Save this request code. You can use it to check the status of your request.
+          Save this request code. Check your email for a verification link, then use the code to track status.
         </div>
         <div class="request-code-row">
           <span class="label mono">Request Code</span>
@@ -106,6 +108,10 @@
           </button>
         </div>
 
+        <div v-if="verifying" class="muted" style="margin-top: 10px;">
+          Verifying email…
+        </div>
+
         <div v-if="onboardingUrl" class="actions" style="margin-top: 12px;">
           <a class="primary" :href="onboardingUrl">Continue onboarding</a>
         </div>
@@ -119,10 +125,14 @@
 </template>
 
 <script setup>
-import { reactive, ref } from "vue";
+import { onMounted, reactive, ref } from "vue";
+import { useRoute } from "vue-router";
+
+const route = useRoute();
 
 function statusLabel(value) {
   const key = (value || "").trim();
+  if (key === "pending_email_verification") return "confirm email";
   if (key === "pending") return "awaiting approval";
   if (key === "accounts_building") return "accounts building";
   if (key === "awaiting_onboarding") return "awaiting onboarding";
@@ -133,6 +143,7 @@ function statusLabel(value) {
 
 function statusPillClass(value) {
   const key = (value || "").trim();
+  if (key === "pending_email_verification") return "pill-warn";
   if (key === "pending") return "pill-wait";
   if (key === "accounts_building") return "pill-warn";
   if (key === "awaiting_onboarding") return "pill-ok";
@@ -152,6 +163,8 @@ const submitted = ref(false);
 const error = ref("");
 const requestCode = ref("");
 const copied = ref(false);
+const verifying = ref(false);
+const mailDomain = import.meta.env?.VITE_MAILU_DOMAIN || "bstein.dev";
 
 const statusForm = reactive({
   request_code: "",
@@ -180,7 +193,7 @@ async function submit() {
     submitted.value = true;
     requestCode.value = data.request_code || "";
     statusForm.request_code = requestCode.value;
-    status.value = "pending";
+    status.value = data.status || "pending_email_verification";
   } catch (err) {
     error.value = err.message || "Failed to submit request";
   } finally {
@@ -244,6 +257,43 @@ async function checkStatus() {
     checking.value = false;
   }
 }
+
+async function verifyFromLink(code, token) {
+  verifying.value = true;
+  try {
+    const resp = await fetch("/api/access/request/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ request_code: code, token }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+    status.value = data.status || status.value;
+  } finally {
+    verifying.value = false;
+  }
+}
+
+onMounted(async () => {
+  const code = typeof route.query.code === "string" ? route.query.code.trim() : "";
+  const token = typeof route.query.verify === "string" ? route.query.verify.trim() : "";
+  if (code) {
+    requestCode.value = code;
+    statusForm.request_code = code;
+    submitted.value = true;
+  }
+  if (code && token) {
+    try {
+      await verifyFromLink(code, token);
+    } catch (err) {
+      error.value = err?.message || "Failed to verify email";
+    }
+  }
+  if (code) {
+    await checkStatus();
+  }
+});
 </script>
 
 <style scoped>

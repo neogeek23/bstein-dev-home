@@ -32,6 +32,7 @@ def register(app) -> None:
 
         username = g.keycloak_username
         keycloak_email = g.keycloak_email or ""
+        mailu_email = ""
         mailu_app_password = ""
         mailu_status = "ready"
         jellyfin_status = "ready"
@@ -54,6 +55,11 @@ def register(app) -> None:
 
                 attrs = user.get("attributes") if isinstance(user, dict) else None
                 if isinstance(attrs, dict):
+                    raw_mailu = attrs.get("mailu_email")
+                    if isinstance(raw_mailu, list) and raw_mailu:
+                        mailu_email = str(raw_mailu[0])
+                    elif isinstance(raw_mailu, str) and raw_mailu:
+                        mailu_email = raw_mailu
                     raw_pw = attrs.get("mailu_app_password")
                     if isinstance(raw_pw, list) and raw_pw:
                         mailu_app_password = str(raw_pw[0])
@@ -61,13 +67,20 @@ def register(app) -> None:
                         mailu_app_password = raw_pw
 
                 user_id = user.get("id") if isinstance(user, dict) else None
-                if user_id and (not keycloak_email or not mailu_app_password):
+                if user_id and (not keycloak_email or not mailu_email or not mailu_app_password):
                     full = admin_client().get_user(str(user_id))
                     if not keycloak_email:
                         keycloak_email = str(full.get("email") or "")
-                    if not mailu_app_password:
-                        attrs = full.get("attributes") or {}
-                        if isinstance(attrs, dict):
+                    attrs = full.get("attributes") or {}
+                    if isinstance(attrs, dict):
+                        if not mailu_email:
+                            raw_mailu = attrs.get("mailu_email")
+                            if isinstance(raw_mailu, list) and raw_mailu and isinstance(raw_mailu[0], str):
+                                mailu_email = raw_mailu[0]
+                            elif isinstance(raw_mailu, str) and raw_mailu:
+                                mailu_email = raw_mailu
+
+                        if not mailu_app_password:
                             raw_pw = attrs.get("mailu_app_password")
                             if isinstance(raw_pw, list) and raw_pw:
                                 mailu_app_password = str(raw_pw[0])
@@ -79,11 +92,7 @@ def register(app) -> None:
                 jellyfin_sync_status = "unknown"
                 jellyfin_sync_detail = "unavailable"
 
-        mailu_username = ""
-        if keycloak_email and keycloak_email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
-            mailu_username = keycloak_email
-        elif username:
-            mailu_username = f"{username}@{settings.MAILU_DOMAIN}"
+        mailu_username = mailu_email or (f"{username}@{settings.MAILU_DOMAIN}" if username else "")
 
         if not mailu_app_password and mailu_status == "ready":
             mailu_status = "needs app password"

@@ -30,6 +30,18 @@
         </div>
       </div>
 
+      <div v-if="status === 'pending_email_verification'" class="steps">
+        <h3>Confirm your email</h3>
+        <p class="muted">
+          Open the verification email from Atlas and click the link to confirm your address. After verification, an admin can approve your request.
+        </p>
+        <p class="muted">
+          If you did not receive an email, return to
+          <a href="/request-access">Request Access</a>
+          and submit again using a reachable external address.
+        </p>
+      </div>
+
       <div v-if="status === 'pending'" class="steps">
         <h3>Awaiting approval</h3>
         <p class="muted">An Atlas admin has to approve this request before an account can be provisioned.</p>
@@ -206,6 +218,7 @@ const copied = ref(false);
 
 function statusLabel(value) {
   const key = (value || "").trim();
+  if (key === "pending_email_verification") return "confirm email";
   if (key === "pending") return "awaiting approval";
   if (key === "accounts_building") return "accounts building";
   if (key === "awaiting_onboarding") return "awaiting onboarding";
@@ -216,6 +229,7 @@ function statusLabel(value) {
 
 function statusPillClass(value) {
   const key = (value || "").trim();
+  if (key === "pending_email_verification") return "pill-warn";
   if (key === "pending") return "pill-wait";
   if (key === "accounts_building") return "pill-warn";
   if (key === "awaiting_onboarding") return "pill-ok";
