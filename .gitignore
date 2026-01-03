@@ -12,3 +12,7 @@ frontend/dist/
 .coverage
 docs/*.md
 AGENTS.md
+
+# Local-only wallpapers (do not commit)
+media/atlas_bg.jpg
+media/titan-iac-bg.png

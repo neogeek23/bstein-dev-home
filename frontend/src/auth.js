@@ -105,6 +105,14 @@ export async function logout() {
 
 export async function authFetch(url, options = {}) {
   const headers = new Headers(options.headers || {});
+  if (keycloak?.authenticated) {
+    try {
+      await keycloak.updateToken(30);
+      updateFromToken();
+    } catch {
+      // ignore refresh failures; the API will return 401 and the UI can prompt for login
+    }
+  }
   if (auth.token) headers.set("Authorization", `Bearer ${auth.token}`);
   return fetch(url, { ...options, headers });
 }
