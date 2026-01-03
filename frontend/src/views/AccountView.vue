@@ -421,7 +421,7 @@ async function copy(key, text) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 18px;
+  gap: 24px;
 }
 
 .eyebrow {
