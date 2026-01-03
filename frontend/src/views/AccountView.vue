@@ -25,7 +25,7 @@
     </section>
 
     <section v-if="auth.ready && auth.authenticated">
-      <div class="grid two">
+      <div class="account-grid">
         <div class="card module">
         <div class="module-head">
           <h2>Mail</h2>
@@ -123,6 +123,7 @@
         </div>
       </div>
 
+        <div class="account-stack">
         <div class="card module">
         <div class="module-head">
           <h2>Vaultwarden</h2>
@@ -198,6 +199,7 @@
           <div class="mono">{{ jellyfin.error }}</div>
         </div>
         <div v-if="jellyfin.syncDetail" class="hint mono jellyfin-detail">{{ jellyfin.syncDetail }}</div>
+      </div>
       </div>
       </div>
 
@@ -580,11 +582,22 @@ h1 {
   max-width: 640px;
 }
 
-.grid.two {
+.account-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   margin-top: 12px;
+}
+
+.account-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-stack .module {
+  flex: 1;
+  min-height: 0;
 }
 
 .module {
@@ -716,8 +729,12 @@ button.primary {
 }
 
 @media (max-width: 820px) {
-  .grid.two {
+  .account-grid {
     grid-template-columns: 1fr;
+  }
+
+  .account-stack .module {
+    flex: none;
   }
 }
 

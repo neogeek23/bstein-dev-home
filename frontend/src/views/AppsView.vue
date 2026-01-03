@@ -133,29 +133,14 @@ const sections = [
     description: "Build and ship: source control, CI, registry, and GitOps.",
     groups: [
       {
-        title: "Source & CI",
+        title: "Dev Stack",
         apps: [
           { name: "Gitea", url: "https://scm.bstein.dev", target: "_blank", description: "Git hosting and collaboration." },
           { name: "Jenkins", url: "https://ci.bstein.dev", target: "_blank", description: "CI pipelines and automation." },
-        ],
-      },
-      {
-        title: "Registry & Deploy",
-        apps: [
           { name: "Harbor", url: "https://registry.bstein.dev", target: "_blank", description: "Artifact registry." },
           { name: "GitOps", url: "https://cd.bstein.dev", target: "_blank", description: "GitOps UI for Flux." },
-        ],
-      },
-      {
-        title: "Observability",
-        apps: [
-          { name: "Grafana", url: "https://metrics.bstein.dev", target: "_blank", description: "Dashboards and monitoring." },
-        ],
-      },
-      {
-        title: "Infra & Secrets",
-        apps: [
           { name: "Vault", url: "https://secret.bstein.dev", target: "_blank", description: "Secrets management for infrastructure and apps." },
+          { name: "Grafana", url: "https://metrics.bstein.dev", target: "_blank", description: "Dashboards and monitoring." },
         ],
       },
     ],
@@ -216,6 +201,7 @@ const sections = [
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 14px;
+  min-height: 92px;
 }
 
 .group + .group {
@@ -232,6 +218,10 @@ const sections = [
   margin: 6px 0 0;
   color: var(--text-muted);
   max-width: 820px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .tiles {
@@ -248,6 +238,7 @@ const sections = [
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.02);
   transition: border-color 160ms ease, transform 160ms ease;
+  min-height: 112px;
 }
 
 .tile:hover {
@@ -265,6 +256,10 @@ const sections = [
   color: var(--text-muted);
   font-size: 14px;
   line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .eyebrow {

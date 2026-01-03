@@ -25,19 +25,33 @@ const networkData = ref(fallbackNetwork());
 const metricsData = ref(fallbackMetrics());
 
 const statusLoading = ref(true);
+const statusFetching = ref(false);
 const statusError = ref("");
 
 async function refreshLabStatus() {
+  if (statusFetching.value) return;
+  statusFetching.value = true;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
   try {
-    const resp = await fetch("/api/lab/status", { headers: { Accept: "application/json" } });
+    const resp = await fetch("/api/lab/status", {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
     if (!resp.ok) throw new Error(`status ${resp.status}`);
     labStatus.value = await resp.json();
     statusError.value = "";
   } catch (err) {
     labStatus.value = null;
-    statusError.value = "Live data unavailable";
+    if (err?.name === "AbortError") {
+      statusError.value = "Live data timed out";
+    } else {
+      statusError.value = "Live data unavailable";
+    }
   } finally {
+    window.clearTimeout(timeoutId);
     statusLoading.value = false;
+    statusFetching.value = false;
   }
 }
 
