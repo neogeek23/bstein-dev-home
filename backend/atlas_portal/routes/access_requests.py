@@ -228,7 +228,10 @@ def register(app) -> None:
             return jsonify({"error": "email is required"}), 400
         if "@" not in email:
             return jsonify({"error": "invalid email"}), 400
-        if email.lower().endswith(f"@{settings.MAILU_DOMAIN.lower()}"):
+        email_lower = email.lower()
+        if email_lower.endswith(f"@{settings.MAILU_DOMAIN.lower()}") and (
+            email_lower not in settings.ACCESS_REQUEST_INTERNAL_EMAIL_ALLOWLIST
+        ):
             return jsonify({"error": "email must be an external address"}), 400
 
         if admin_client().ready() and admin_client().find_user(username):
