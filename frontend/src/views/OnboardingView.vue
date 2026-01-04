@@ -156,19 +156,40 @@
 
           <li class="check-item">
             <label>
-              <input
-                type="checkbox"
-                :checked="isStepDone('element_recovery_key')"
-                :disabled="!auth.authenticated || loading || isStepBlocked('element_recovery_key')"
-                @change="toggleStep('element_recovery_key', $event)"
-              />
+              <input type="checkbox" :checked="isStepDone('element_recovery_key')" disabled />
               <span>Create an Element recovery key</span>
               <span class="pill mono auto-pill" :class="stepPillClass('element_recovery_key')">
                 {{ stepPillLabel("element_recovery_key") }}
               </span>
             </label>
+            <div class="recovery-verify">
+              <input
+                v-model="elementRecoveryKey"
+                class="input mono"
+                type="text"
+                placeholder="Paste recovery key (hashed locally)"
+                :disabled="
+                  !auth.authenticated || loading || isStepDone('element_recovery_key') || isStepBlocked('element_recovery_key')
+                "
+              />
+              <button
+                class="primary verify"
+                type="button"
+                @click="verifyElementRecoveryKey"
+                :disabled="
+                  !auth.authenticated ||
+                  loading ||
+                  isStepDone('element_recovery_key') ||
+                  isStepBlocked('element_recovery_key') ||
+                  !elementRecoveryKey.trim()
+                "
+              >
+                Verify
+              </button>
+            </div>
             <p class="muted">
-              In Element, create a recovery key so you can restore encrypted history if you lose a device.
+              In Element, create a recovery key so you can restore encrypted history if you lose a device. Atlas stores only a SHA-256 hash so the
+              recovery key itself is never saved server-side.
             </p>
           </li>
 
@@ -186,6 +207,31 @@
               </span>
             </label>
             <p class="muted">Save the recovery key in Vaultwarden so it doesn't get lost.</p>
+          </li>
+
+          <li v-for="step in extraSteps" :key="step.id" class="check-item">
+            <label>
+              <input
+                type="checkbox"
+                :checked="isStepDone(step.id)"
+                :disabled="!auth.authenticated || loading || isStepBlocked(step.id)"
+                @change="toggleStep(step.id, $event)"
+              />
+              <span>{{ step.title }}</span>
+              <span class="pill mono auto-pill" :class="stepPillClass(step.id)">{{ stepPillLabel(step.id) }}</span>
+            </label>
+            <p class="muted">
+              {{ step.description }}
+              <template v-if="step.primaryLink">
+                <a :href="step.primaryLink.href" target="_blank" rel="noreferrer">{{ step.primaryLink.text }}</a
+                >.
+              </template>
+              <template v-if="step.secondaryLink">
+                <span> </span>
+                <a :href="step.secondaryLink.href" target="_blank" rel="noreferrer">{{ step.secondaryLink.text }}</a
+                >.
+              </template>
+            </p>
           </li>
         </ul>
 
@@ -228,6 +274,41 @@ const copied = ref(false);
 const usernameCopied = ref(false);
 const tasks = ref([]);
 const blocked = ref(false);
+const elementRecoveryKey = ref("");
+const extraSteps = [
+  {
+    id: "vaultwarden_browser_extension",
+    title: "Install the Vaultwarden browser extension",
+    description: "Install Bitwarden in your browser and point it at your Atlas vault for autofill.",
+    primaryLink: { href: "https://bitwarden.com/download", text: "Bitwarden downloads" },
+    secondaryLink: { href: "https://vault.bstein.dev", text: "Passwords" },
+  },
+  {
+    id: "vaultwarden_mobile_app",
+    title: "Install Bitwarden on your phone",
+    description: "Install the mobile app, set the server to vault.bstein.dev, and enable biometrics for fast unlock.",
+    primaryLink: { href: "https://bitwarden.com/download", text: "Bitwarden downloads" },
+    secondaryLink: { href: "https://vault.bstein.dev", text: "Passwords" },
+  },
+  {
+    id: "elementx_setup",
+    title: "Install Element X and sign in",
+    description: "Install Element X on mobile and sign in with your Atlas username/password to join rooms and calls.",
+    primaryLink: { href: "https://live.bstein.dev", text: "Element" },
+  },
+  {
+    id: "jellyfin_login",
+    title: "Sign in to Jellyfin",
+    description: "Sign in with your Atlas username/password (LDAP-backed).",
+    primaryLink: { href: "https://stream.bstein.dev", text: "Jellyfin" },
+  },
+  {
+    id: "mail_client_setup",
+    title: "Set up mail on a device",
+    description: "Use the IMAP/SMTP details on your Account page to add mail to your phone or desktop client.",
+    primaryLink: { href: "/account", text: "Account" },
+  },
+];
 
 function statusLabel(value) {
   const key = (value || "").trim();
@@ -257,12 +338,20 @@ function isStepDone(step) {
 }
 
 function isStepBlocked(step) {
-  const order = [
-    "keycloak_password_changed",
-    "vaultwarden_master_password",
-    "element_recovery_key",
-    "element_recovery_key_stored",
-  ];
+  const order =
+    Array.isArray(onboarding.value?.required_steps) && onboarding.value.required_steps.length
+      ? onboarding.value.required_steps
+      : [
+          "keycloak_password_changed",
+          "vaultwarden_master_password",
+          "element_recovery_key",
+          "element_recovery_key_stored",
+          "vaultwarden_browser_extension",
+          "vaultwarden_mobile_app",
+          "elementx_setup",
+          "jellyfin_login",
+          "mail_client_setup",
+        ];
   const idx = order.indexOf(step);
   if (idx <= 0) return false;
   for (let i = 0; i < idx; i += 1) {
@@ -386,6 +475,10 @@ async function toggleStep(step, event) {
     event?.preventDefault?.();
     return;
   }
+  if (step === "element_recovery_key") {
+    event?.preventDefault?.();
+    return;
+  }
   error.value = "";
   loading.value = true;
   try {
@@ -400,6 +493,47 @@ async function toggleStep(step, event) {
     onboarding.value = data.onboarding || onboarding.value;
   } catch (err) {
     error.value = err.message || "Failed to update onboarding";
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function sha256Hex(text) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(text);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function verifyElementRecoveryKey() {
+  if (!auth.authenticated) {
+    error.value = "Log in to verify your recovery key.";
+    return;
+  }
+  if (isStepBlocked("element_recovery_key")) {
+    error.value = "Complete earlier onboarding steps first.";
+    return;
+  }
+  const raw = elementRecoveryKey.value.trim();
+  if (!raw) return;
+  error.value = "";
+  loading.value = true;
+  try {
+    const hash = await sha256Hex(raw);
+    const resp = await authFetch("/api/access/request/onboarding/element-recovery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_code: requestCode.value.trim(), sha256: hash }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+    status.value = data.status || status.value;
+    onboarding.value = data.onboarding || onboarding.value;
+    elementRecoveryKey.value = "";
+  } catch (err) {
+    error.value = err.message || "Failed to verify recovery key";
   } finally {
     loading.value = false;
   }
@@ -565,6 +699,31 @@ button.primary {
 .check-item input[type="checkbox"] {
   width: 18px;
   height: 18px;
+}
+
+.recovery-verify {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  align-items: stretch;
+}
+
+.recovery-verify .input {
+  flex: 1;
+}
+
+.recovery-verify .verify {
+  min-width: 96px;
+}
+
+@media (max-width: 560px) {
+  .recovery-verify {
+    flex-direction: column;
+  }
+
+  .recovery-verify .verify {
+    width: 100%;
+  }
 }
 
 .ready-box {
