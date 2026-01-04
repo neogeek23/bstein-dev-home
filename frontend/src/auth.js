@@ -92,10 +92,17 @@ export async function initAuth() {
   return initPromise;
 }
 
-export async function login(redirectPath = window.location.pathname + window.location.search + window.location.hash) {
+export async function login(
+  redirectPath = window.location.pathname + window.location.search + window.location.hash,
+  loginHint = "",
+) {
   if (!keycloak) return;
   const redirectUri = new URL(redirectPath, window.location.origin).toString();
-  await keycloak.login({ redirectUri });
+  const options = { redirectUri };
+  if (typeof loginHint === "string" && loginHint.trim()) {
+    options.loginHint = loginHint.trim();
+  }
+  await keycloak.login(options);
 }
 
 export async function logout() {

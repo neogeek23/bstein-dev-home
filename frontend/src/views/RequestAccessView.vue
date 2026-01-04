@@ -112,10 +112,6 @@
           Verifying email…
         </div>
 
-        <div v-if="onboardingUrl" class="actions" style="margin-top: 12px;">
-          <a class="primary" :href="onboardingUrl">Continue onboarding</a>
-        </div>
-
         <div v-if="tasks.length" class="task-box">
           <div class="module-head" style="margin-bottom: 10px;">
             <h2>Automation</h2>
@@ -133,6 +129,13 @@
           <p v-if="blocked" class="muted" style="margin-top: 10px;">
             One or more automation steps failed. Fix the error above, then check again.
           </p>
+        </div>
+
+        <div
+          v-if="onboardingUrl && (status === 'awaiting_onboarding' || status === 'ready')"
+          class="actions onboarding-actions"
+        >
+          <a class="primary onboarding-cta" :href="onboardingUrl">Continue onboarding</a>
         </div>
       </div>
 
@@ -427,6 +430,15 @@ h1 {
   align-items: center;
   gap: 12px;
   margin-top: 6px;
+}
+
+.onboarding-actions {
+  margin-top: 14px;
+}
+
+.onboarding-cta {
+  flex: 1;
+  text-align: center;
 }
 
 .status-form {
