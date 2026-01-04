@@ -236,6 +236,8 @@ def register(app) -> None:
 
         if admin_client().ready() and admin_client().find_user(username):
             return jsonify({"error": "username already exists"}), 409
+        if admin_client().ready() and admin_client().find_user_by_email(email):
+            return jsonify({"error": "email is already associated with an existing Atlas account"}), 409
 
         try:
             with connect() as conn:

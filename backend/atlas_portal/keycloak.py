@@ -106,6 +106,30 @@ class KeycloakAdminClient:
             user = users[0]
             return user if isinstance(user, dict) else None
 
+    def find_user_by_email(self, email: str) -> dict[str, Any] | None:
+        email = (email or "").strip()
+        if not email:
+            return None
+
+        url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/users"
+        # Match the portal's username query behavior: set a low `max` and post-filter for exact matches.
+        params = {"email": email, "exact": "true", "max": "2"}
+        email_norm = email.lower()
+
+        with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
+            resp = client.get(url, params=params, headers=self._headers())
+            resp.raise_for_status()
+            users = resp.json()
+            if not isinstance(users, list) or not users:
+                return None
+            for user in users:
+                if not isinstance(user, dict):
+                    continue
+                candidate = user.get("email")
+                if isinstance(candidate, str) and candidate.strip().lower() == email_norm:
+                    return user
+        return None
+
     def get_user(self, user_id: str) -> dict[str, Any]:
         url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/users/{quote(user_id, safe='')}"
         with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:

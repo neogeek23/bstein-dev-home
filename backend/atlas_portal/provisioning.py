@@ -71,7 +71,25 @@ def _safe_error_detail(exc: Exception, fallback: str) -> str:
         if msg:
             return msg
     if isinstance(exc, httpx.HTTPStatusError):
-        return f"http {exc.response.status_code}"
+        detail = f"http {exc.response.status_code}"
+        try:
+            payload = exc.response.json()
+            msg: str | None = None
+            if isinstance(payload, dict):
+                raw = payload.get("errorMessage") or payload.get("error") or payload.get("message")
+                if isinstance(raw, str) and raw.strip():
+                    msg = raw.strip()
+            elif isinstance(payload, str) and payload.strip():
+                msg = payload.strip()
+            if msg:
+                msg = " ".join(msg.split())
+                detail = f"{detail}: {msg[:200]}"
+        except Exception:
+            text = (exc.response.text or "").strip()
+            if text:
+                text = " ".join(text.split())
+                detail = f"{detail}: {text[:200]}"
+        return detail
     if isinstance(exc, httpx.TimeoutException):
         return "timeout"
     return fallback
@@ -181,6 +199,9 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                     email = contact_email.strip()
                     if not email:
                         raise RuntimeError("missing verified email address")
+                    existing_email_user = admin_client().find_user_by_email(email)
+                    if existing_email_user and (existing_email_user.get("username") or "") != username:
+                        raise RuntimeError("email is already associated with an existing Atlas account")
                     # Always enforce email verification in Keycloak itself (even if the portal
                     # already verified an external email before approval).
                     required_actions = ["UPDATE_PASSWORD", "VERIFY_EMAIL", "CONFIGURE_TOTP"]
