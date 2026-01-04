@@ -204,7 +204,10 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                         raise RuntimeError("email is already associated with an existing Atlas account")
                     # Always enforce email verification in Keycloak itself (even if the portal
                     # already verified an external email before approval).
-                    required_actions = ["UPDATE_PASSWORD", "VERIFY_EMAIL", "CONFIGURE_TOTP"]
+                    # Do not force MFA enrollment during initial login: some users prefer to
+                    # enable MFA later and some clients are too friction-heavy when MFA is
+                    # mandatory for every service.
+                    required_actions = ["UPDATE_PASSWORD", "VERIFY_EMAIL"]
                     payload = {
                         "username": username,
                         "enabled": True,
@@ -222,6 +225,11 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                 try:
                     full = admin_client().get_user(user_id)
                     attrs = full.get("attributes") or {}
+                    actions = full.get("requiredActions")
+                    if isinstance(actions, list) and "CONFIGURE_TOTP" in actions:
+                        # Backfill earlier accounts created when we forced MFA enrollment.
+                        new_actions = [a for a in actions if a != "CONFIGURE_TOTP"]
+                        admin_client().update_user(user_id, {"requiredActions": new_actions})
                     mailu_from_attr: str | None = None
                     if isinstance(attrs, dict):
                         raw_mailu = attrs.get(MAILU_EMAIL_ATTR)

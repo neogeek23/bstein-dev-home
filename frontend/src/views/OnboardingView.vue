@@ -81,7 +81,7 @@
         </div>
 
         <p class="muted">
-          Some steps are verified automatically from Keycloak (password + MFA). Others can't be verified yet — mark them complete once you're done.
+          Some steps are verified automatically from Keycloak (password). Others can't be verified yet — mark them complete once you're done.
         </p>
 
         <div v-if="initialPassword" class="initial-password">
@@ -128,27 +128,6 @@
             <p class="muted">
               Keycloak marks this complete once it no longer requires you to update your password.
               Use the <a href="https://sso.bstein.dev/realms/atlas/account" target="_blank" rel="noreferrer">account console</a>.
-            </p>
-          </li>
-
-          <li class="check-item">
-            <label>
-              <input
-                type="checkbox"
-                :checked="isStepDone('keycloak_mfa_configured')"
-                disabled
-              />
-              <span>Enable Keycloak MFA</span>
-              <span
-                class="pill mono auto-pill"
-                :class="isStepDone('keycloak_mfa_configured') ? 'pill-ok' : 'pill-warn'"
-              >
-                {{ isStepDone("keycloak_mfa_configured") ? "verified" : "pending" }}
-              </span>
-            </label>
-            <p class="muted">
-              Add a TOTP authenticator (2FA) in Keycloak:
-              <a href="https://sso.bstein.dev/realms/atlas/account" target="_blank" rel="noreferrer">account console</a>.
             </p>
           </li>
 
@@ -335,7 +314,7 @@ async function toggleStep(step, event) {
     event?.preventDefault?.();
     return;
   }
-  if (step === "keycloak_password_changed" || step === "keycloak_mfa_configured") {
+  if (step === "keycloak_password_changed") {
     event?.preventDefault?.();
     return;
   }

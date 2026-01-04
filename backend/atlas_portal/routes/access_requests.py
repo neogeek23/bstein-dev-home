@@ -58,14 +58,12 @@ def _verify_url(request_code: str, token: str) -> str:
 
 ONBOARDING_STEPS: tuple[str, ...] = (
     "keycloak_password_changed",
-    "keycloak_mfa_configured",
     "vaultwarden_master_password",
     "element_recovery_key",
     "element_recovery_key_stored",
 )
 
-KEYCLOAK_MANAGED_STEPS: set[str] = {"keycloak_password_changed", "keycloak_mfa_configured"}
-KEYCLOAK_OTP_CRED_TYPES: set[str] = {"otp", "totp"}
+KEYCLOAK_MANAGED_STEPS: set[str] = {"keycloak_password_changed"}
 
 
 def _normalize_status(status: str) -> str:
@@ -109,25 +107,25 @@ def _auto_completed_keycloak_steps(username: str) -> set[str]:
 
         actions = full.get("requiredActions")
         required_actions: set[str] = set()
+        actions_list: list[str] = []
         if isinstance(actions, list):
-            required_actions = {a for a in actions if isinstance(a, str)}
+            actions_list = [a for a in actions if isinstance(a, str)]
+            required_actions = set(actions_list)
 
         if "UPDATE_PASSWORD" not in required_actions:
             completed.add("keycloak_password_changed")
 
-        otp_present = False
-        try:
-            creds = admin_client().get_user_credentials(user_id)
-            for cred in creds:
-                ctype = cred.get("type") if isinstance(cred, dict) else None
-                if isinstance(ctype, str) and ctype.lower() in KEYCLOAK_OTP_CRED_TYPES:
-                    otp_present = True
-                    break
-        except Exception:
-            otp_present = False
-
-        if otp_present or "CONFIGURE_TOTP" not in required_actions:
-            completed.add("keycloak_mfa_configured")
+        # Backfill: earlier accounts were created with CONFIGURE_TOTP as a required action,
+        # which forces users to enroll MFA at first login. We no longer require that, so
+        # remove it if present.
+        if "CONFIGURE_TOTP" in required_actions:
+            try:
+                admin_client().update_user(
+                    user_id,
+                    {"requiredActions": [a for a in actions_list if a != "CONFIGURE_TOTP"]},
+                )
+            except Exception:
+                pass
     except Exception:
         return set()
 
