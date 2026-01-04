@@ -65,6 +65,16 @@ ONBOARDING_STEPS: tuple[str, ...] = (
 
 KEYCLOAK_MANAGED_STEPS: set[str] = {"keycloak_password_changed"}
 
+ONBOARDING_STEP_PREREQUISITES: dict[str, set[str]] = {
+    "vaultwarden_master_password": {"keycloak_password_changed"},
+    "element_recovery_key": {"keycloak_password_changed", "vaultwarden_master_password"},
+    "element_recovery_key_stored": {
+        "keycloak_password_changed",
+        "vaultwarden_master_password",
+        "element_recovery_key",
+    },
+}
+
 
 def _normalize_status(status: str) -> str:
     cleaned = (status or "").strip().lower()
@@ -562,6 +572,12 @@ def register(app) -> None:
                     mark_done = completed
 
                 if mark_done:
+                    prerequisites = ONBOARDING_STEP_PREREQUISITES.get(step, set())
+                    if prerequisites:
+                        current_completed = _completed_onboarding_steps(conn, code, username)
+                        missing = sorted(prerequisites - current_completed)
+                        if missing:
+                            return jsonify({"error": "step is blocked", "blocked_by": missing}), 409
                     conn.execute(
                         """
                         INSERT INTO access_request_onboarding_steps (request_code, step)

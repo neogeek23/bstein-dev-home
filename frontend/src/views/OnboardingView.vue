@@ -140,10 +140,13 @@
               <input
                 type="checkbox"
                 :checked="isStepDone('vaultwarden_master_password')"
-                :disabled="!auth.authenticated || loading"
+                :disabled="!auth.authenticated || loading || isStepBlocked('vaultwarden_master_password')"
                 @change="toggleStep('vaultwarden_master_password', $event)"
               />
               <span>Set a Vaultwarden master password</span>
+              <span class="pill mono auto-pill" :class="stepPillClass('vaultwarden_master_password')">
+                {{ stepPillLabel("vaultwarden_master_password") }}
+              </span>
             </label>
             <p class="muted">
               Open <a href="https://vault.bstein.dev" target="_blank" rel="noreferrer">Passwords</a> and set a strong master
@@ -156,10 +159,13 @@
               <input
                 type="checkbox"
                 :checked="isStepDone('element_recovery_key')"
-                :disabled="!auth.authenticated || loading"
+                :disabled="!auth.authenticated || loading || isStepBlocked('element_recovery_key')"
                 @change="toggleStep('element_recovery_key', $event)"
               />
               <span>Create an Element recovery key</span>
+              <span class="pill mono auto-pill" :class="stepPillClass('element_recovery_key')">
+                {{ stepPillLabel("element_recovery_key") }}
+              </span>
             </label>
             <p class="muted">
               In Element, create a recovery key so you can restore encrypted history if you lose a device.
@@ -171,10 +177,13 @@
               <input
                 type="checkbox"
                 :checked="isStepDone('element_recovery_key_stored')"
-                :disabled="!auth.authenticated || loading"
+                :disabled="!auth.authenticated || loading || isStepBlocked('element_recovery_key_stored')"
                 @change="toggleStep('element_recovery_key_stored', $event)"
               />
               <span>Store the recovery key in Vaultwarden</span>
+              <span class="pill mono auto-pill" :class="stepPillClass('element_recovery_key_stored')">
+                {{ stepPillLabel("element_recovery_key_stored") }}
+              </span>
             </label>
             <p class="muted">Save the recovery key in Vaultwarden so it doesn't get lost.</p>
           </li>
@@ -245,6 +254,33 @@ function statusPillClass(value) {
 function isStepDone(step) {
   const steps = onboarding.value?.completed_steps || [];
   return Array.isArray(steps) ? steps.includes(step) : false;
+}
+
+function isStepBlocked(step) {
+  const order = [
+    "keycloak_password_changed",
+    "vaultwarden_master_password",
+    "element_recovery_key",
+    "element_recovery_key_stored",
+  ];
+  const idx = order.indexOf(step);
+  if (idx <= 0) return false;
+  for (let i = 0; i < idx; i += 1) {
+    if (!isStepDone(order[i])) return true;
+  }
+  return false;
+}
+
+function stepPillLabel(step) {
+  if (isStepDone(step)) return "done";
+  if (isStepBlocked(step)) return "blocked";
+  return "pending";
+}
+
+function stepPillClass(step) {
+  if (isStepDone(step)) return "pill-ok";
+  if (isStepBlocked(step)) return "pill-wait";
+  return "pill-warn";
 }
 
 function taskPillClass(status) {
