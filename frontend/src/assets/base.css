@@ -49,6 +49,6 @@ p {
   padding: 48px 22px 72px;
 }
 
-section + section {
+.page > section + section {
   margin-top: 32px;
 }
