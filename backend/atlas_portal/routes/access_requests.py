@@ -57,13 +57,13 @@ def _verify_url(request_code: str, token: str) -> str:
 
 
 ONBOARDING_STEPS: tuple[str, ...] = (
-    "keycloak_password_changed",
-    "keycloak_mfa_optional",
     "vaultwarden_master_password",
-    "element_recovery_key",
-    "element_recovery_key_stored",
     "vaultwarden_browser_extension",
     "vaultwarden_mobile_app",
+    "keycloak_password_rotated",
+    "keycloak_mfa_optional",
+    "element_recovery_key",
+    "element_recovery_key_stored",
     "elementx_setup",
     "jellyfin_login",
     "mail_client_setup",
@@ -74,22 +74,19 @@ ONBOARDING_REQUIRED_STEPS: tuple[str, ...] = tuple(
     step for step in ONBOARDING_STEPS if step not in ONBOARDING_OPTIONAL_STEPS
 )
 
-KEYCLOAK_MANAGED_STEPS: set[str] = {"keycloak_password_changed"}
+KEYCLOAK_MANAGED_STEPS: set[str] = {"keycloak_password_rotated"}
 _KEYCLOAK_MFA_OPTIONAL_STATE_ARTIFACT = "keycloak_mfa_optional_state"
 _KEYCLOAK_MFA_OPTIONAL_VALID_STATES = {"done", "skipped"}
+_KEYCLOAK_PASSWORD_ROTATION_REQUESTED_ARTIFACT = "keycloak_password_rotation_requested_at"
 
 
 def _sequential_prerequisites(
     steps: tuple[str, ...],
-    keycloak_managed_steps: set[str],
     optional_steps: set[str],
 ) -> dict[str, set[str]]:
     completed: list[str] = []
     prerequisites: dict[str, set[str]] = {}
     for step in steps:
-        if step in keycloak_managed_steps:
-            completed.append(step)
-            continue
         prerequisites[step] = set(completed)
         if step not in optional_steps:
             completed.append(step)
@@ -98,7 +95,6 @@ def _sequential_prerequisites(
 
 ONBOARDING_STEP_PREREQUISITES: dict[str, set[str]] = _sequential_prerequisites(
     ONBOARDING_STEPS,
-    KEYCLOAK_MANAGED_STEPS,
     ONBOARDING_OPTIONAL_STEPS,
 )
 
@@ -126,10 +122,25 @@ def _fetch_completed_onboarding_steps(conn, request_code: str) -> set[str]:
     return completed
 
 
-def _auto_completed_keycloak_steps(username: str) -> set[str]:
+def _password_rotation_requested(conn, request_code: str) -> bool:
+    row = conn.execute(
+        """
+        SELECT 1
+        FROM access_request_onboarding_artifacts
+        WHERE request_code = %s AND artifact = %s
+        LIMIT 1
+        """,
+        (request_code, _KEYCLOAK_PASSWORD_ROTATION_REQUESTED_ARTIFACT),
+    ).fetchone()
+    return bool(row)
+
+
+def _auto_completed_keycloak_steps(conn, request_code: str, username: str) -> set[str]:
     if not username:
         return set()
     if not admin_client().ready():
+        return set()
+    if not request_code:
         return set()
 
     completed: set[str] = set()
@@ -152,8 +163,8 @@ def _auto_completed_keycloak_steps(username: str) -> set[str]:
             actions_list = [a for a in actions if isinstance(a, str)]
             required_actions = set(actions_list)
 
-        if "UPDATE_PASSWORD" not in required_actions:
-            completed.add("keycloak_password_changed")
+        if _password_rotation_requested(conn, request_code) and "UPDATE_PASSWORD" not in required_actions:
+            completed.add("keycloak_password_rotated")
 
         # Backfill: earlier accounts were created with CONFIGURE_TOTP as a required action,
         # which forces users to enroll MFA at first login. We no longer require that, so
@@ -174,7 +185,7 @@ def _auto_completed_keycloak_steps(username: str) -> set[str]:
 
 def _completed_onboarding_steps(conn, request_code: str, username: str) -> set[str]:
     completed = _fetch_completed_onboarding_steps(conn, request_code)
-    return completed | _auto_completed_keycloak_steps(username)
+    return completed | _auto_completed_keycloak_steps(conn, request_code, username)
 
 
 def _automation_ready(conn, request_code: str, username: str) -> bool:
@@ -255,10 +266,14 @@ def _fetch_optional_mfa_state(conn, request_code: str) -> str:
 
 def _onboarding_payload(conn, request_code: str, username: str) -> dict[str, Any]:
     completed_steps = sorted(_completed_onboarding_steps(conn, request_code, username))
+    password_rotation_requested = _password_rotation_requested(conn, request_code)
     return {
         "required_steps": list(ONBOARDING_REQUIRED_STEPS),
         "optional_steps": sorted(ONBOARDING_OPTIONAL_STEPS),
         "completed_steps": completed_steps,
+        "keycloak": {
+            "password_rotation_requested": password_rotation_requested,
+        },
         "optional": {
             "keycloak_mfa_optional": {
                 "state": _fetch_optional_mfa_state(conn, request_code),
@@ -750,6 +765,75 @@ def register(app) -> None:
                 "onboarding": onboarding_payload,
             }
         )
+
+    @app.route("/api/access/request/onboarding/keycloak-password-rotate", methods=["POST"])
+    @require_auth
+    def request_access_onboarding_keycloak_password_rotate() -> Any:
+        if not configured():
+            return jsonify({"error": "server not configured"}), 503
+
+        payload = request.get_json(silent=True) or {}
+        code = (payload.get("request_code") or payload.get("code") or "").strip()
+        if not code:
+            return jsonify({"error": "request_code is required"}), 400
+
+        username = getattr(g, "keycloak_username", "") or ""
+        if not username:
+            return jsonify({"error": "invalid token"}), 401
+
+        if not admin_client().ready():
+            return jsonify({"error": "keycloak admin unavailable"}), 503
+
+        try:
+            with connect() as conn:
+                row = conn.execute(
+                    "SELECT username, status FROM access_requests WHERE request_code = %s",
+                    (code,),
+                ).fetchone()
+                if not row:
+                    return jsonify({"error": "not found"}), 404
+                if (row.get("username") or "") != username:
+                    return jsonify({"error": "forbidden"}), 403
+
+                status = _normalize_status(row.get("status") or "")
+                if status not in {"awaiting_onboarding", "ready"}:
+                    return jsonify({"error": "onboarding not available"}), 409
+
+                prerequisites = ONBOARDING_STEP_PREREQUISITES.get("keycloak_password_rotated", set())
+                if prerequisites:
+                    current_completed = _completed_onboarding_steps(conn, code, username)
+                    missing = sorted(prerequisites - current_completed)
+                    if missing:
+                        return jsonify({"error": "step is blocked", "blocked_by": missing}), 409
+
+                user = admin_client().find_user(username) or {}
+                user_id = user.get("id") if isinstance(user, dict) else None
+                if not isinstance(user_id, str) or not user_id:
+                    return jsonify({"error": "keycloak user not found"}), 409
+
+                full = admin_client().get_user(user_id)
+                actions = full.get("requiredActions")
+                actions_list: list[str] = []
+                if isinstance(actions, list):
+                    actions_list = [a for a in actions if isinstance(a, str)]
+                if "UPDATE_PASSWORD" not in actions_list:
+                    actions_list.append("UPDATE_PASSWORD")
+                    admin_client().update_user(user_id, {"requiredActions": actions_list})
+
+                conn.execute(
+                    """
+                    INSERT INTO access_request_onboarding_artifacts (request_code, artifact, value_hash)
+                    VALUES (%s, %s, NOW()::text)
+                    ON CONFLICT (request_code, artifact) DO NOTHING
+                    """,
+                    (code, _KEYCLOAK_PASSWORD_ROTATION_REQUESTED_ARTIFACT),
+                )
+
+                onboarding_payload = _onboarding_payload(conn, code, username)
+        except Exception:
+            return jsonify({"error": "failed to request password rotation"}), 502
+
+        return jsonify({"ok": True, "status": status, "onboarding": onboarding_payload})
 
     @app.route("/api/access/request/onboarding/mfa", methods=["POST"])
     @require_auth

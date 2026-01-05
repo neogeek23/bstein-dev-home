@@ -90,8 +90,8 @@
         <div v-if="initialPassword" class="initial-password">
           <h3>Temporary password</h3>
           <p class="muted">
-            Use this password to log in for the first time. Keycloak will prompt you to change it. This password is shown
-            once — copy it now.
+            Use this password to log in for the first time. You won't be forced to change it immediately — you'll rotate
+            it later after Vaultwarden is set up. This password is shown once — copy it now.
           </p>
           <div class="request-code-row">
             <span class="label mono">Password</span>
@@ -118,20 +118,88 @@
             <label>
               <input
                 type="checkbox"
-                :checked="isStepDone('keycloak_password_changed')"
-                disabled
+                :checked="isStepDone('vaultwarden_master_password')"
+                :disabled="!auth.authenticated || loading || isStepBlocked('vaultwarden_master_password')"
+                @change="toggleStep('vaultwarden_master_password', $event)"
               />
-              <span>Change your Keycloak password</span>
-              <span
-                class="pill mono auto-pill"
-                :class="isStepDone('keycloak_password_changed') ? 'pill-ok' : 'pill-warn'"
-              >
-                {{ isStepDone("keycloak_password_changed") ? "verified" : "pending" }}
+              <span>Set a Vaultwarden master password</span>
+              <span class="pill mono auto-pill" :class="stepPillClass('vaultwarden_master_password')">
+                {{ stepPillLabel("vaultwarden_master_password") }}
               </span>
             </label>
             <p class="muted">
-              Keycloak marks this complete once it no longer requires you to update your password.
-              Use the <a href="https://sso.bstein.dev/realms/atlas/account" target="_blank" rel="noreferrer">account console</a>.
+              Open <a href="https://vault.bstein.dev" target="_blank" rel="noreferrer">Passwords</a> and set a strong master
+              password you won't forget. If you can't sign in yet, check your Atlas mailbox in
+              <a href="https://cloud.bstein.dev" target="_blank" rel="noreferrer">Nextcloud Mail</a> for the invite link.
+            </p>
+          </li>
+
+          <li class="check-item">
+            <label>
+              <input
+                type="checkbox"
+                :checked="isStepDone('vaultwarden_browser_extension')"
+                :disabled="!auth.authenticated || loading || isStepBlocked('vaultwarden_browser_extension')"
+                @change="toggleStep('vaultwarden_browser_extension', $event)"
+              />
+              <span>Install the Vaultwarden browser extension</span>
+              <span class="pill mono auto-pill" :class="stepPillClass('vaultwarden_browser_extension')">
+                {{ stepPillLabel("vaultwarden_browser_extension") }}
+              </span>
+            </label>
+            <p class="muted">
+              Install Bitwarden in your browser and point it at vault.bstein.dev (Settings → Account → Environment → Self-hosted).
+              <a href="https://bitwarden.com/download" target="_blank" rel="noreferrer">Bitwarden downloads</a>.
+            </p>
+          </li>
+
+          <li class="check-item">
+            <label>
+              <input
+                type="checkbox"
+                :checked="isStepDone('vaultwarden_mobile_app')"
+                :disabled="!auth.authenticated || loading || isStepBlocked('vaultwarden_mobile_app')"
+                @change="toggleStep('vaultwarden_mobile_app', $event)"
+              />
+              <span>Install Bitwarden on your phone</span>
+              <span class="pill mono auto-pill" :class="stepPillClass('vaultwarden_mobile_app')">
+                {{ stepPillLabel("vaultwarden_mobile_app") }}
+              </span>
+            </label>
+            <p class="muted">
+              Install the mobile app, set the server to vault.bstein.dev, and enable biometrics for fast unlock.
+              <a href="https://bitwarden.com/download" target="_blank" rel="noreferrer">Bitwarden downloads</a>.
+            </p>
+          </li>
+
+          <li class="check-item">
+            <label>
+              <input type="checkbox" :checked="isStepDone('keycloak_password_rotated')" disabled />
+              <span>Rotate your Keycloak password</span>
+              <span class="pill mono auto-pill" :class="keycloakRotationPillClass()">
+                {{ keycloakRotationPillLabel() }}
+              </span>
+            </label>
+            <div class="mfa-actions">
+              <button
+                class="secondary"
+                type="button"
+                @click="requestKeycloakPasswordRotation"
+                :disabled="
+                  !auth.authenticated ||
+                  loading ||
+                  isStepDone('keycloak_password_rotated') ||
+                  isStepBlocked('keycloak_password_rotated') ||
+                  keycloakPasswordRotationRequested
+                "
+              >
+                Enable rotation
+              </button>
+              <a class="mono" href="https://sso.bstein.dev/realms/atlas/account" target="_blank" rel="noreferrer">Open Keycloak</a>
+            </div>
+            <p class="muted">
+              After Vaultwarden is set up, rotate your Keycloak password to a strong one and store it in Vaultwarden.
+              Atlas verifies this once Keycloak no longer requires you to update your password.
             </p>
           </li>
 
@@ -185,26 +253,6 @@
 
           <li class="check-item">
             <label>
-              <input
-                type="checkbox"
-                :checked="isStepDone('vaultwarden_master_password')"
-                :disabled="!auth.authenticated || loading || isStepBlocked('vaultwarden_master_password')"
-                @change="toggleStep('vaultwarden_master_password', $event)"
-              />
-              <span>Set a Vaultwarden master password</span>
-              <span class="pill mono auto-pill" :class="stepPillClass('vaultwarden_master_password')">
-                {{ stepPillLabel("vaultwarden_master_password") }}
-              </span>
-            </label>
-            <p class="muted">
-              Open <a href="https://vault.bstein.dev" target="_blank" rel="noreferrer">Passwords</a> and set a strong master
-              password you won't forget. If you can't sign in yet, check your Atlas mailbox in
-              <a href="https://cloud.bstein.dev" target="_blank" rel="noreferrer">Nextcloud Mail</a> for the invite link.
-            </p>
-          </li>
-
-          <li class="check-item">
-            <label>
               <input type="checkbox" :checked="isStepDone('element_recovery_key')" disabled />
               <span>Create an Element recovery key</span>
               <span class="pill mono auto-pill" :class="stepPillClass('element_recovery_key')">
@@ -239,6 +287,7 @@
             <p class="muted">
               In Element, create a recovery key so you can restore encrypted history if you lose a device. Atlas stores only a SHA-256 hash so the
               recovery key itself is never saved server-side.
+              Open <a href="https://live.bstein.dev/#/settings" target="_blank" rel="noreferrer">Element settings</a> → Encryption.
             </p>
           </li>
 
@@ -332,22 +381,8 @@ const aegisQr = ref("");
 const freeOtpQr = ref("");
 const mfaQrError = ref("");
 const mfaQrReady = ref(false);
+const keycloakPasswordRotationRequested = ref(false);
 const extraSteps = [
-  {
-    id: "vaultwarden_browser_extension",
-    title: "Install the Vaultwarden browser extension",
-    description:
-      "Install Bitwarden in your browser and point it at vault.bstein.dev (Settings → Account → Environment → Self-hosted).",
-    primaryLink: { href: "https://bitwarden.com/download", text: "Bitwarden downloads" },
-    secondaryLink: { href: "https://vault.bstein.dev", text: "Passwords" },
-  },
-  {
-    id: "vaultwarden_mobile_app",
-    title: "Install Bitwarden on your phone",
-    description: "Install the mobile app, set the server to vault.bstein.dev, and enable biometrics for fast unlock.",
-    primaryLink: { href: "https://bitwarden.com/download", text: "Bitwarden downloads" },
-    secondaryLink: { href: "https://vault.bstein.dev", text: "Passwords" },
-  },
   {
     id: "elementx_setup",
     title: "Install Element X and sign in",
@@ -364,7 +399,7 @@ const extraSteps = [
     id: "mail_client_setup",
     title: "Set up mail on a device",
     description:
-      "Use the IMAP/SMTP details on your Account page to add mail to your phone or desktop client (Thunderbird, Apple Mail, Outlook, etc).",
+      "Use the IMAP/SMTP details on your Account page to add mail to your phone or desktop client (FairEmail, Thunderbird, Apple Mail, Outlook, etc).",
     primaryLink: { href: "/account", text: "Account" },
   },
 ];
@@ -408,7 +443,7 @@ function isMfaDecided() {
 }
 
 function isMfaBlocked() {
-  return !isStepDone("keycloak_password_changed");
+  return !isStepDone("keycloak_password_rotated");
 }
 
 function mfaPillLabel() {
@@ -425,6 +460,20 @@ function mfaPillClass() {
   if (state === "done") return "pill-ok";
   if (state === "skipped") return "pill-info";
   return "pill-warn";
+}
+
+function keycloakRotationPillLabel() {
+  if (isStepDone("keycloak_password_rotated")) return "done";
+  if (isStepBlocked("keycloak_password_rotated")) return "blocked";
+  if (keycloakPasswordRotationRequested.value) return "rotate now";
+  return "ready";
+}
+
+function keycloakRotationPillClass() {
+  if (isStepDone("keycloak_password_rotated")) return "pill-ok";
+  if (isStepBlocked("keycloak_password_rotated")) return "pill-wait";
+  if (keycloakPasswordRotationRequested.value) return "pill-warn";
+  return "pill-info";
 }
 
 async function maybeGenerateMfaQrs(event) {
@@ -446,12 +495,12 @@ function isStepBlocked(step) {
     Array.isArray(onboarding.value?.required_steps) && onboarding.value.required_steps.length
       ? onboarding.value.required_steps
       : [
-          "keycloak_password_changed",
           "vaultwarden_master_password",
-          "element_recovery_key",
-          "element_recovery_key_stored",
           "vaultwarden_browser_extension",
           "vaultwarden_mobile_app",
+          "keycloak_password_rotated",
+          "element_recovery_key",
+          "element_recovery_key_stored",
           "elementx_setup",
           "jellyfin_login",
           "mail_client_setup",
@@ -499,15 +548,15 @@ async function check() {
     status.value = data.status || "unknown";
     requestUsername.value = data.username || "";
     onboarding.value = data.onboarding || { required_steps: [], optional_steps: [], completed_steps: [], optional: {} };
+    keycloakPasswordRotationRequested.value = Boolean(data.onboarding?.keycloak?.password_rotation_requested);
     tasks.value = Array.isArray(data.tasks) ? data.tasks : [];
     blocked.value = Boolean(data.blocked);
-    if (data.initial_password) {
-      initialPassword.value = data.initial_password;
-    }
+    initialPassword.value = data.initial_password || "";
   } catch (err) {
     error.value = err.message || "Failed to check status";
     tasks.value = [];
     blocked.value = false;
+    keycloakPasswordRotationRequested.value = false;
   } finally {
     loading.value = false;
   }
@@ -575,7 +624,7 @@ async function setMfaOptional(state) {
     return;
   }
   if (isMfaBlocked()) {
-    error.value = "Change your Keycloak password first.";
+    error.value = "Rotate your Keycloak password first.";
     return;
   }
   if (state !== "done" && state !== "skipped") return;
@@ -598,13 +647,43 @@ async function setMfaOptional(state) {
   }
 }
 
+async function requestKeycloakPasswordRotation() {
+  if (!auth.authenticated) {
+    error.value = "Log in to request password rotation.";
+    return;
+  }
+  if (isStepBlocked("keycloak_password_rotated")) {
+    error.value = "Complete earlier onboarding steps first.";
+    return;
+  }
+  if (keycloakPasswordRotationRequested.value) return;
+  error.value = "";
+  loading.value = true;
+  try {
+    const resp = await authFetch("/api/access/request/onboarding/keycloak-password-rotate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_code: requestCode.value.trim() }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+    status.value = data.status || status.value;
+    onboarding.value = data.onboarding || onboarding.value;
+    keycloakPasswordRotationRequested.value = Boolean(data.onboarding?.keycloak?.password_rotation_requested);
+  } catch (err) {
+    error.value = err.message || "Failed to request password rotation";
+  } finally {
+    loading.value = false;
+  }
+}
+
 async function toggleStep(step, event) {
   const checked = Boolean(event?.target?.checked);
   if (!auth.authenticated) {
     event?.preventDefault?.();
     return;
   }
-  if (step === "keycloak_password_changed") {
+  if (step === "keycloak_password_rotated") {
     event?.preventDefault?.();
     return;
   }

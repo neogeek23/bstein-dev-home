@@ -202,17 +202,21 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                     existing_email_user = admin_client().find_user_by_email(email)
                     if existing_email_user and (existing_email_user.get("username") or "") != username:
                         raise RuntimeError("email is already associated with an existing Atlas account")
-                    # Always enforce email verification in Keycloak itself (even if the portal
-                    # already verified an external email before approval).
-                    # Do not force MFA enrollment during initial login: some users prefer to
-                    # enable MFA later and some clients are too friction-heavy when MFA is
-                    # mandatory for every service.
-                    required_actions = ["UPDATE_PASSWORD", "VERIFY_EMAIL"]
+                    # The portal already verified the external contact email before approval,
+                    # so mark it as verified in Keycloak.
+                    #
+                    # Do not force password rotation on first login: the onboarding flow
+                    # intentionally guides users through Vaultwarden first, then triggers a
+                    # Keycloak password change step later.
+                    #
+                    # Do not force MFA enrollment during initial login: users can opt into MFA
+                    # later.
+                    required_actions: list[str] = []
                     payload = {
                         "username": username,
                         "enabled": True,
                         "email": email,
-                        "emailVerified": False,
+                        "emailVerified": True,
                         "requiredActions": required_actions,
                         "attributes": {MAILU_EMAIL_ATTR: [mailu_email]},
                     }
@@ -256,7 +260,7 @@ def provision_access_request(request_code: str) -> ProvisionResult:
             if not user_id:
                 return ProvisionResult(ok=False, status="accounts_building")
 
-            # Task: set initial temporary password and store it for "show once" onboarding.
+            # Task: set initial password and store it for "show once" onboarding.
             try:
                 if not user_id:
                     raise RuntimeError("missing user id")
@@ -280,7 +284,7 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                         initial_password = password_value
 
                 if password_value:
-                    admin_client().reset_password(user_id, password_value, temporary=True)
+                    admin_client().reset_password(user_id, password_value, temporary=False)
 
                 if isinstance(initial_password, str) and initial_password:
                     _upsert_task(conn, request_code, "keycloak_password", "ok", None)
