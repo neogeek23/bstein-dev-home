@@ -178,7 +178,7 @@ const sections = [
   align-items: stretch;
 }
 
-@media (min-width: 860px) {
+@media (min-width: 820px) {
   .section-grid {
     grid-template-columns: 1fr 1fr;
   }
