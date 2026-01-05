@@ -135,6 +135,11 @@
           v-if="onboardingUrl && (status === 'awaiting_onboarding' || status === 'ready')"
           class="actions onboarding-actions"
         >
+          <div class="onboarding-copy">
+            <p class="muted" style="margin: 0;">
+              Your accounts are ready. Continue onboarding to finish setup.
+            </p>
+          </div>
           <a class="primary onboarding-cta" :href="onboardingUrl">Continue onboarding</a>
         </div>
       </div>
@@ -432,13 +437,44 @@ h1 {
   margin-top: 6px;
 }
 
+button.primary,
+a.primary {
+  background: linear-gradient(90deg, #4f8bff, #7dd0ff);
+  color: #0b1222;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .onboarding-actions {
-  margin-top: 14px;
+  margin-top: 18px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(120, 180, 255, 0.2);
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.onboarding-copy {
+  display: grid;
+  gap: 6px;
 }
 
 .onboarding-cta {
-  flex: 1;
   text-align: center;
+  width: 100%;
 }
 
 .status-form {
