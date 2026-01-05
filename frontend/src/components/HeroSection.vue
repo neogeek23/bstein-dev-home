@@ -1,7 +1,7 @@
 <template>
   <header class="hero card glass">
     <div class="eyebrow">
-      <span class="pill">Portfolio + Titan Lab</span>
+      <span class="pill">Titan Lab</span>
       <span class="mono accent">atlas · oceanus · nextcloud-ready</span>
     </div>
     <h1>{{ title }}</h1>
