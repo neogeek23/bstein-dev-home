@@ -58,6 +58,7 @@ def _verify_url(request_code: str, token: str) -> str:
 
 ONBOARDING_STEPS: tuple[str, ...] = (
     "keycloak_password_changed",
+    "keycloak_mfa_optional",
     "vaultwarden_master_password",
     "element_recovery_key",
     "element_recovery_key_stored",
@@ -68,12 +69,20 @@ ONBOARDING_STEPS: tuple[str, ...] = (
     "mail_client_setup",
 )
 
+ONBOARDING_OPTIONAL_STEPS: set[str] = {"keycloak_mfa_optional"}
+ONBOARDING_REQUIRED_STEPS: tuple[str, ...] = tuple(
+    step for step in ONBOARDING_STEPS if step not in ONBOARDING_OPTIONAL_STEPS
+)
+
 KEYCLOAK_MANAGED_STEPS: set[str] = {"keycloak_password_changed"}
+_KEYCLOAK_MFA_OPTIONAL_STATE_ARTIFACT = "keycloak_mfa_optional_state"
+_KEYCLOAK_MFA_OPTIONAL_VALID_STATES = {"done", "skipped"}
 
 
 def _sequential_prerequisites(
     steps: tuple[str, ...],
     keycloak_managed_steps: set[str],
+    optional_steps: set[str],
 ) -> dict[str, set[str]]:
     completed: list[str] = []
     prerequisites: dict[str, set[str]] = {}
@@ -82,13 +91,15 @@ def _sequential_prerequisites(
             completed.append(step)
             continue
         prerequisites[step] = set(completed)
-        completed.append(step)
+        if step not in optional_steps:
+            completed.append(step)
     return prerequisites
 
 
 ONBOARDING_STEP_PREREQUISITES: dict[str, set[str]] = _sequential_prerequisites(
     ONBOARDING_STEPS,
     KEYCLOAK_MANAGED_STEPS,
+    ONBOARDING_OPTIONAL_STEPS,
 )
 
 _ELEMENT_RECOVERY_ARTIFACT = "element_recovery_key_sha256"
@@ -212,7 +223,7 @@ def _advance_status(conn, request_code: str, username: str, status: str) -> str:
 
     if status == "awaiting_onboarding":
         completed = _completed_onboarding_steps(conn, request_code, username)
-        if set(ONBOARDING_STEPS).issubset(completed):
+        if set(ONBOARDING_REQUIRED_STEPS).issubset(completed):
             conn.execute(
                 "UPDATE access_requests SET status = 'ready' WHERE request_code = %s AND status = 'awaiting_onboarding'",
                 (request_code,),
@@ -220,6 +231,40 @@ def _advance_status(conn, request_code: str, username: str, status: str) -> str:
             return "ready"
 
     return status
+
+
+def _fetch_optional_mfa_state(conn, request_code: str) -> str:
+    row = conn.execute(
+        """
+        SELECT value_hash
+        FROM access_request_onboarding_artifacts
+        WHERE request_code = %s AND artifact = %s
+        """,
+        (request_code, _KEYCLOAK_MFA_OPTIONAL_STATE_ARTIFACT),
+    ).fetchone()
+    if not row:
+        return "pending"
+    value = row.get("value_hash") if isinstance(row, dict) else None
+    if not isinstance(value, str):
+        return "pending"
+    cleaned = value.strip().lower()
+    if cleaned in _KEYCLOAK_MFA_OPTIONAL_VALID_STATES:
+        return cleaned
+    return "pending"
+
+
+def _onboarding_payload(conn, request_code: str, username: str) -> dict[str, Any]:
+    completed_steps = sorted(_completed_onboarding_steps(conn, request_code, username))
+    return {
+        "required_steps": list(ONBOARDING_REQUIRED_STEPS),
+        "optional_steps": sorted(ONBOARDING_OPTIONAL_STEPS),
+        "completed_steps": completed_steps,
+        "optional": {
+            "keycloak_mfa_optional": {
+                "state": _fetch_optional_mfa_state(conn, request_code),
+            }
+        },
+    }
 
 
 def register(app) -> None:
@@ -540,11 +585,7 @@ def register(app) -> None:
                 if status in {"awaiting_onboarding", "ready"}:
                     response["onboarding_url"] = f"/onboarding?code={code}"
                 if status in {"awaiting_onboarding", "ready"}:
-                    completed = sorted(_completed_onboarding_steps(conn, code, row.get("username") or ""))
-                    response["onboarding"] = {
-                        "required_steps": list(ONBOARDING_STEPS),
-                        "completed_steps": completed,
-                    }
+                    response["onboarding"] = _onboarding_payload(conn, code, row.get("username") or "")
                 return jsonify(response)
         except Exception:
             return jsonify({"error": "failed to load status"}), 502
@@ -623,7 +664,7 @@ def register(app) -> None:
 
                 # Re-evaluate completion to update request status to ready if applicable.
                 status = _advance_status(conn, code, username, status)
-                completed_steps = sorted(_completed_onboarding_steps(conn, code, username))
+                onboarding_payload = _onboarding_payload(conn, code, username)
         except Exception:
             return jsonify({"error": "failed to update onboarding"}), 502
 
@@ -631,7 +672,7 @@ def register(app) -> None:
             {
                 "ok": True,
                 "status": status,
-                "onboarding": {"required_steps": list(ONBOARDING_STEPS), "completed_steps": completed_steps},
+                "onboarding": onboarding_payload,
             }
         )
 
@@ -698,7 +739,7 @@ def register(app) -> None:
                 )
 
                 status = _advance_status(conn, code, username, status)
-                completed_steps = sorted(_completed_onboarding_steps(conn, code, username))
+                onboarding_payload = _onboarding_payload(conn, code, username)
         except Exception:
             return jsonify({"error": "failed to verify element recovery key"}), 502
 
@@ -706,6 +747,73 @@ def register(app) -> None:
             {
                 "ok": True,
                 "status": status,
-                "onboarding": {"required_steps": list(ONBOARDING_STEPS), "completed_steps": completed_steps},
+                "onboarding": onboarding_payload,
             }
         )
+
+    @app.route("/api/access/request/onboarding/mfa", methods=["POST"])
+    @require_auth
+    def request_access_onboarding_mfa_optional() -> Any:
+        if not configured():
+            return jsonify({"error": "server not configured"}), 503
+
+        payload = request.get_json(silent=True) or {}
+        code = (payload.get("request_code") or payload.get("code") or "").strip()
+        state = (payload.get("state") or "").strip().lower()
+
+        if not code:
+            return jsonify({"error": "request_code is required"}), 400
+        if state not in _KEYCLOAK_MFA_OPTIONAL_VALID_STATES:
+            return jsonify({"error": "invalid state"}), 400
+
+        username = getattr(g, "keycloak_username", "") or ""
+        if not username:
+            return jsonify({"error": "invalid token"}), 401
+
+        try:
+            with connect() as conn:
+                row = conn.execute(
+                    "SELECT username, status FROM access_requests WHERE request_code = %s",
+                    (code,),
+                ).fetchone()
+                if not row:
+                    return jsonify({"error": "not found"}), 404
+                if (row.get("username") or "") != username:
+                    return jsonify({"error": "forbidden"}), 403
+
+                status = _normalize_status(row.get("status") or "")
+                if status not in {"awaiting_onboarding", "ready"}:
+                    return jsonify({"error": "onboarding not available"}), 409
+
+                prerequisites = ONBOARDING_STEP_PREREQUISITES.get("keycloak_mfa_optional", set())
+                if prerequisites:
+                    current_completed = _completed_onboarding_steps(conn, code, username)
+                    missing = sorted(prerequisites - current_completed)
+                    if missing:
+                        return jsonify({"error": "step is blocked", "blocked_by": missing}), 409
+
+                conn.execute(
+                    """
+                    INSERT INTO access_request_onboarding_artifacts (request_code, artifact, value_hash)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (request_code, artifact) DO UPDATE
+                      SET value_hash = EXCLUDED.value_hash,
+                          created_at = NOW()
+                    """,
+                    (code, _KEYCLOAK_MFA_OPTIONAL_STATE_ARTIFACT, state),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO access_request_onboarding_steps (request_code, step)
+                    VALUES (%s, %s)
+                    ON CONFLICT (request_code, step) DO NOTHING
+                    """,
+                    (code, "keycloak_mfa_optional"),
+                )
+
+                status = _advance_status(conn, code, username, status)
+                onboarding_payload = _onboarding_payload(conn, code, username)
+        except Exception:
+            return jsonify({"error": "failed to update onboarding"}), 502
+
+        return jsonify({"ok": True, "status": status, "onboarding": onboarding_payload})

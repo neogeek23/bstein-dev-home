@@ -135,6 +135,54 @@
             </p>
           </li>
 
+          <li class="check-item mfa-optional">
+            <div class="mfa-row">
+              <div class="mfa-text">
+                <span class="mfa-title">Optional: enable MFA (TOTP) for Keycloak</span>
+                <p class="muted mfa-description">
+                  Add a second factor with a mobile authenticator app. This is optional and won't block the rest of onboarding.
+                </p>
+              </div>
+              <span class="pill mono auto-pill" :class="mfaPillClass()">{{ mfaPillLabel() }}</span>
+            </div>
+
+            <div class="mfa-actions">
+              <button
+                class="secondary"
+                type="button"
+                @click="setMfaOptional('skipped')"
+                :disabled="!auth.authenticated || loading || isMfaBlocked() || isMfaDecided()"
+              >
+                Skip
+              </button>
+              <button
+                class="primary"
+                type="button"
+                @click="setMfaOptional('done')"
+                :disabled="!auth.authenticated || loading || isMfaBlocked() || isMfaDecided()"
+              >
+                Mark complete
+              </button>
+            </div>
+
+            <details class="mfa-qr" @toggle="maybeGenerateMfaQrs">
+              <summary class="mono">Show app install QR codes</summary>
+              <p v-if="mfaQrError" class="muted mfa-error">{{ mfaQrError }}</p>
+              <div v-else class="mfa-qr-grid">
+                <div class="mfa-qr-card">
+                  <span class="mono mfa-qr-label">Aegis (Android)</span>
+                  <img v-if="aegisQr" class="mfa-qr-img" :src="aegisQr" alt="Aegis Android app QR code" />
+                  <a class="mono mfa-qr-link" :href="AEGIS_URL" target="_blank" rel="noreferrer">Open store</a>
+                </div>
+                <div class="mfa-qr-card">
+                  <span class="mono mfa-qr-label">FreeOTP (iPhone)</span>
+                  <img v-if="freeOtpQr" class="mfa-qr-img" :src="freeOtpQr" alt="FreeOTP iPhone app QR code" />
+                  <a class="mono mfa-qr-link" :href="FREEOTP_URL" target="_blank" rel="noreferrer">Open store</a>
+                </div>
+              </div>
+            </details>
+          </li>
+
           <li class="check-item">
             <label>
               <input
@@ -259,23 +307,31 @@
 
 <script setup>
 import { onMounted, ref } from "vue";
+import QRCode from "qrcode";
 import { useRoute } from "vue-router";
 import { auth, authFetch, login } from "../auth";
 
 const route = useRoute();
+
+const AEGIS_URL = "https://play.google.com/store/apps/details?id=com.beemdevelopment.aegis";
+const FREEOTP_URL = "https://apps.apple.com/app/freeotp-authenticator/id872559395";
 
 const requestCode = ref("");
 const requestUsername = ref("");
 const status = ref("");
 const loading = ref(false);
 const error = ref("");
-const onboarding = ref({ required_steps: [], completed_steps: [] });
+const onboarding = ref({ required_steps: [], optional_steps: [], completed_steps: [], optional: {} });
 const initialPassword = ref("");
 const copied = ref(false);
 const usernameCopied = ref(false);
 const tasks = ref([]);
 const blocked = ref(false);
 const elementRecoveryKey = ref("");
+const aegisQr = ref("");
+const freeOtpQr = ref("");
+const mfaQrError = ref("");
+const mfaQrReady = ref(false);
 const extraSteps = [
   {
     id: "vaultwarden_browser_extension",
@@ -340,6 +396,51 @@ function isStepDone(step) {
   return Array.isArray(steps) ? steps.includes(step) : false;
 }
 
+function mfaOptionalState() {
+  const state = onboarding.value?.optional?.keycloak_mfa_optional?.state;
+  if (state === "done" || state === "skipped") return state;
+  return "pending";
+}
+
+function isMfaDecided() {
+  const state = mfaOptionalState();
+  return state === "done" || state === "skipped";
+}
+
+function isMfaBlocked() {
+  return !isStepDone("keycloak_password_changed");
+}
+
+function mfaPillLabel() {
+  if (isMfaBlocked()) return "blocked";
+  const state = mfaOptionalState();
+  if (state === "done") return "done";
+  if (state === "skipped") return "skipped";
+  return "optional";
+}
+
+function mfaPillClass() {
+  if (isMfaBlocked()) return "pill-wait";
+  const state = mfaOptionalState();
+  if (state === "done") return "pill-ok";
+  if (state === "skipped") return "pill-info";
+  return "pill-warn";
+}
+
+async function maybeGenerateMfaQrs(event) {
+  if (mfaQrReady.value) return;
+  const details = event?.target;
+  if (details && details.tagName === "DETAILS" && !details.open) return;
+  mfaQrError.value = "";
+  try {
+    aegisQr.value = await QRCode.toDataURL(AEGIS_URL, { width: 220, margin: 2 });
+    freeOtpQr.value = await QRCode.toDataURL(FREEOTP_URL, { width: 220, margin: 2 });
+    mfaQrReady.value = true;
+  } catch (err) {
+    mfaQrError.value = err?.message || "Failed to generate QR codes";
+  }
+}
+
 function isStepBlocked(step) {
   const order =
     Array.isArray(onboarding.value?.required_steps) && onboarding.value.required_steps.length
@@ -397,7 +498,7 @@ async function check() {
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     status.value = data.status || "unknown";
     requestUsername.value = data.username || "";
-    onboarding.value = data.onboarding || { required_steps: [], completed_steps: [] };
+    onboarding.value = data.onboarding || { required_steps: [], optional_steps: [], completed_steps: [], optional: {} };
     tasks.value = Array.isArray(data.tasks) ? data.tasks : [];
     blocked.value = Boolean(data.blocked);
     if (data.initial_password) {
@@ -466,6 +567,35 @@ async function loginToContinue() {
   const trimmedCode = requestCode.value.trim();
   const hint = requestUsername.value.trim() || trimmedCode.split("~", 1)[0] || "";
   await login(`/onboarding?code=${encodeURIComponent(trimmedCode)}`, hint);
+}
+
+async function setMfaOptional(state) {
+  if (!auth.authenticated) {
+    error.value = "Log in to update onboarding steps.";
+    return;
+  }
+  if (isMfaBlocked()) {
+    error.value = "Change your Keycloak password first.";
+    return;
+  }
+  if (state !== "done" && state !== "skipped") return;
+  error.value = "";
+  loading.value = true;
+  try {
+    const resp = await authFetch("/api/access/request/onboarding/mfa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_code: requestCode.value.trim(), state }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+    status.value = data.status || status.value;
+    onboarding.value = data.onboarding || onboarding.value;
+  } catch (err) {
+    error.value = err.message || "Failed to update MFA step";
+  } finally {
+    loading.value = false;
+  }
 }
 
 async function toggleStep(step, event) {
@@ -717,6 +847,92 @@ button.primary {
 
 .recovery-verify .verify {
   min-width: 96px;
+}
+
+.mfa-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mfa-title {
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.mfa-description {
+  margin: 6px 0 0;
+}
+
+.mfa-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+button.secondary {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.mfa-qr {
+  margin-top: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.16);
+  padding: 10px 12px;
+}
+
+.mfa-qr summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.mfa-qr-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.mfa-qr-card {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.mfa-qr-label {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.mfa-qr-img {
+  width: 180px;
+  height: 180px;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 6px;
+}
+
+.mfa-qr-link {
+  color: rgba(125, 208, 255, 0.9);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.mfa-error {
+  margin-top: 10px;
 }
 
 @media (max-width: 560px) {
