@@ -549,7 +549,7 @@ async function copy(key, text) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 24px;
+  gap: 28px;
 }
 
 .divider {
@@ -591,15 +591,16 @@ h1 {
 }
 
 .account-stack {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 12px;
   height: 100%;
 }
 
 .account-stack .module {
-  flex: 1 1 0;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .module {
@@ -702,7 +703,7 @@ button.primary {
 }
 
 .jellyfin-detail {
-  margin-top: 12px;
+  margin-top: auto;
 }
 
 .copy {

@@ -194,6 +194,8 @@ const sections = [
 
 .category {
   padding: 18px;
+  display: flex;
+  flex-direction: column;
 }
 
 .section-head {
@@ -202,8 +204,7 @@ const sections = [
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 14px;
-  height: 92px;
-  overflow: hidden;
+  min-height: 92px;
 }
 
 .group + .group {
@@ -228,8 +229,14 @@ const sections = [
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
+}
+
+@media (min-width: 680px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .tile {

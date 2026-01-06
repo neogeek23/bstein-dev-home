@@ -72,7 +72,8 @@
       <div v-else class="success-box">
         <div class="mono">Request submitted.</div>
         <div class="muted">
-          Save this request code. Check your email for a verification link, then use the code to track status.
+          Save this request code. Check your email for a verification link, then use the code to track status. Once approved,
+          your status will provide an onboarding link to finish account setup.
         </div>
         <div class="request-code-row">
           <span class="label mono">Request Code</span>

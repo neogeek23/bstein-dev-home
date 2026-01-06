@@ -166,6 +166,25 @@
             </p>
           </li>
 
+          <li class="check-item" :class="checkItemClass('vaultwarden_desktop_app')">
+            <label>
+              <input
+                type="checkbox"
+                :checked="isStepDone('vaultwarden_desktop_app')"
+                :disabled="!auth.authenticated || loading || isStepBlocked('vaultwarden_desktop_app')"
+                @change="toggleStep('vaultwarden_desktop_app', $event)"
+              />
+              <span>Install the Vaultwarden desktop app</span>
+              <span class="pill mono auto-pill" :class="stepPillClass('vaultwarden_desktop_app')">
+                {{ stepPillLabel("vaultwarden_desktop_app") }}
+              </span>
+            </label>
+            <p class="muted">
+              Install the Bitwarden desktop app and set the server to vault.bstein.dev (Settings → Account → Environment → Self-hosted).
+              <a href="https://bitwarden.com/download" target="_blank" rel="noreferrer">Bitwarden downloads</a>.
+            </p>
+          </li>
+
           <li class="check-item" :class="checkItemClass('vaultwarden_mobile_app')">
             <label>
               <input
@@ -208,7 +227,14 @@
               >
                 Enable rotation
               </button>
-              <a class="mono" href="https://sso.bstein.dev/realms/atlas/account" target="_blank" rel="noreferrer">Open Keycloak</a>
+              <a
+                class="mono"
+                href="https://sso.bstein.dev/realms/atlas/account/#/security/signing-in"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open Keycloak
+              </a>
             </div>
             <p class="muted">
               After Vaultwarden is set up, rotate your Keycloak password to a strong one and store it in Vaultwarden.
@@ -399,7 +425,8 @@ const extraSteps = [
   {
     id: "elementx_setup",
     title: "Install Element X and sign in",
-    description: "Install Element X on mobile and sign in with your Atlas username/password to join rooms and calls.",
+    description:
+      "Install Element X on mobile and sign in with your Atlas username/password. Use Element Web → Settings → Sessions to connect your phone via QR.",
     primaryLink: { href: "https://live.bstein.dev", text: "Element" },
   },
   {
@@ -412,7 +439,7 @@ const extraSteps = [
     id: "mail_client_setup",
     title: "Set up mail on a device",
     description:
-      "Use the IMAP/SMTP details on your Account page to add mail to your phone or desktop client (FairEmail, Thunderbird, Apple Mail, Outlook, etc).",
+      "Use the IMAP/SMTP details on your Account page to add mail to your phone or desktop client (FairEmail on Android, Apple Mail on iOS, Thunderbird on desktop).",
     primaryLink: { href: "/account", text: "Account" },
   },
 ];
@@ -451,6 +478,7 @@ function requiredStepOrder() {
   return [
     "vaultwarden_master_password",
     "vaultwarden_browser_extension",
+    "vaultwarden_desktop_app",
     "vaultwarden_mobile_app",
     "keycloak_password_rotated",
     "element_recovery_key",

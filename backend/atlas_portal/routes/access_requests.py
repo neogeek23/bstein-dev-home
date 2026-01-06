@@ -59,6 +59,7 @@ def _verify_url(request_code: str, token: str) -> str:
 ONBOARDING_STEPS: tuple[str, ...] = (
     "vaultwarden_master_password",
     "vaultwarden_browser_extension",
+    "vaultwarden_desktop_app",
     "vaultwarden_mobile_app",
     "keycloak_password_rotated",
     "keycloak_mfa_optional",
