@@ -156,6 +156,12 @@ export function fallbackServices() {
         link: "https://secret.bstein.dev",
       },
       {
+        name: "OpenSearch",
+        category: "observability",
+        summary: "Centralized logs for Atlas services. Powered by Fluent Bit.",
+        link: "https://logs.bstein.dev",
+      },
+      {
         name: "Monero",
         category: "crypto",
         summary: "Private monero node for monero wallets.",
