@@ -84,7 +84,7 @@ const sections = [
   },
   {
     title: "Communications",
-    description: "Chat rooms, calls, and bots. Element X (mobile) is the recommended client.",
+    description: "Chat rooms, calls, and bots. Element X (mobile) compatible.",
     groups: [
       {
         title: "Chat",
