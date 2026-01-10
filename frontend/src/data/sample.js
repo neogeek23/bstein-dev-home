@@ -81,17 +81,16 @@ export function fallbackServices() {
         link: "https://pegasus.bstein.dev",
       },
       {
-        name: "Mailu",
-        category: "mail",
-        summary: "Self-hosted mailserver with accepted outgoing mail.",
-        link: "https://mail.bstein.dev",
-        host: "mail.bstein.dev",
-      },
-      {
         name: "Grafana",
         category: "observability",
         summary: "Atlas metrics and dashboards for the lab.",
         link: "https://metrics.bstein.dev",
+      },
+      {
+        name: "OpenSearch",
+        category: "observability",
+        summary: "Centralized logs for Atlas services. Powered by Fluent Bit.",
+        link: "https://logs.bstein.dev",
       },
       {
         name: "Element",
@@ -126,6 +125,13 @@ export function fallbackServices() {
         status: "live",
       },
       {
+        name: "Mailu",
+        category: "mail",
+        summary: "Self-hosted mailserver with accepted outgoing mail.",
+        link: "https://mail.bstein.dev",
+        host: "mail.bstein.dev",
+      },
+      {
         name: "Gitea",
         category: "dev",
         summary: "Source control for dev projects.",
@@ -154,12 +160,6 @@ export function fallbackServices() {
         category: "dev",
         summary: "Secrets for secure environment injection.",
         link: "https://secret.bstein.dev",
-      },
-      {
-        name: "OpenSearch",
-        category: "observability",
-        summary: "Centralized logs for Atlas services. Powered by Fluent Bit.",
-        link: "https://logs.bstein.dev",
       },
       {
         name: "Monero",
