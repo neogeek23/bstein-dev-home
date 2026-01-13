@@ -84,7 +84,7 @@
           services or organization improvements to make it better and cleaner and cooler. 
         </p>
         <p>
-          <span class="mono">Oceanus</span> is intentionally separated host for validator workloads while still feeding data back into the same
+          <span class="mono">Oceanus</span> is an intentionally separated host for validator workloads while still feeding data back into the same
           observability stack. SUI is a crypto currency I follow and believe in and so <span class="mono">Oceanus</span> is in my lab and is dedicated
           hardware to extend their infrastructure and make the SUI project more resilient.
         </p>
