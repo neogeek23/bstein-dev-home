@@ -20,7 +20,6 @@
         </div>
 
         <div v-for="group in section.groups" :key="group.title" class="group">
-          <div class="group-title">{{ group.title }}</div>
           <div class="tiles">
             <a
               v-for="app in group.apps"
@@ -232,12 +231,6 @@ const sections = [
 
 .group + .group {
   margin-top: 14px;
-}
-
-.group-title {
-  font-weight: 700;
-  color: var(--text-strong);
-  margin-bottom: 10px;
 }
 
 .muted {

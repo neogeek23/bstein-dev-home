@@ -376,7 +376,9 @@
           <h3>You're ready</h3>
           <p class="muted">
             Your Atlas account is provisioned and onboarding is complete. You can log in at
-            <a href="https://cloud.bstein.dev" target="_blank" rel="noreferrer">cloud.bstein.dev</a>.
+            <a href="https://cloud.bstein.dev" target="_blank" rel="noreferrer">cloud.bstein.dev</a>,
+            <a href="https://notes.bstein.dev" target="_blank" rel="noreferrer">notes.bstein.dev</a>, and
+            <a href="https://tasks.bstein.dev" target="_blank" rel="noreferrer">tasks.bstein.dev</a>.
           </p>
         </div>
       </div>
@@ -430,17 +432,29 @@ const extraSteps = [
     primaryLink: { href: "https://live.bstein.dev", text: "Element" },
   },
   {
-    id: "jellyfin_login",
-    title: "Sign in to Jellyfin",
-    description: "Sign in with your Atlas username/password (LDAP-backed).",
-    primaryLink: { href: "https://stream.bstein.dev", text: "Jellyfin" },
-  },
-  {
     id: "mail_client_setup",
     title: "Set up mail on a device",
     description:
       "Use the IMAP/SMTP details on your Account page to add mail to your phone or desktop client (FairEmail on Android, Apple Mail on iOS, Thunderbird on desktop).",
     primaryLink: { href: "/account", text: "Account" },
+  },
+  {
+    id: "outline_login",
+    title: "Open Outline and create your first doc",
+    description: "Create a space for your docs and invite collaborators when you're ready.",
+    primaryLink: { href: "https://notes.bstein.dev", text: "Outline" },
+  },
+  {
+    id: "planka_login",
+    title: "Open Planka and create a board",
+    description: "Spin up a project board and invite teammates to collaborate.",
+    primaryLink: { href: "https://tasks.bstein.dev", text: "Planka" },
+  },
+  {
+    id: "jellyfin_login",
+    title: "Sign in to Jellyfin",
+    description: "Sign in with your Atlas username/password (LDAP-backed).",
+    primaryLink: { href: "https://stream.bstein.dev", text: "Jellyfin" },
   },
 ];
 
@@ -484,8 +498,10 @@ function requiredStepOrder() {
     "element_recovery_key",
     "element_recovery_key_stored",
     "elementx_setup",
-    "jellyfin_login",
     "mail_client_setup",
+    "outline_login",
+    "planka_login",
+    "jellyfin_login",
   ];
 }
 
