@@ -79,7 +79,7 @@
         </p>
         <p>
           <span class="mono">Atlas</span> is my attempt to fully replace all online services that I need or use with self-hosted versions. I care 
-          deeply about security both for the lab and the cluster and personally. My first hosted services was <span class="mono">VaultWarder</span>
+          deeply about security both for the lab and the cluster and personally. My first hosted services was <span class="mono">VaultWarden</span>
           but now the cluster hosts everything from email to ai. In my freetime, I'm always working on <span class="mono">Atlas</span> with small
           services or organization improvements to make it better and cleaner and cooler. 
         </p>
