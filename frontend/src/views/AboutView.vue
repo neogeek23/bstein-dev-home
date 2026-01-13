@@ -68,19 +68,25 @@
 
     <section class="card">
       <div class="section-head">
-        <h2>The Titan Story</h2>
+        <h2>Titan Lab</h2>
         <span class="pill mono">atlas + oceanus</span>
       </div>
       <div class="copy">
         <p>
-          Titan Lab is my 25-node homelab with a production mindset: security, monitoring, and repeatable changes. The core is
-          <span class="mono">Atlas</span>, a GitOps-managed <span class="mono">k3s</span> cluster where most services are reconciled by
+          The Titan Lab is my 26-node (and growing) homelab with a production mindset: security, monitoring, and repeatable changes. The core is
+          <span class="mono">Atlas</span>, a GitOps-managed <span class="mono">k3s</span> cluster where services are reconciled by
           <span class="mono">Flux</span>.
         </p>
         <p>
-          <span class="mono">Oceanus</span> is intentionally separated for validator workloads while still feeding data back into the same
-          observability stack. Storage is tiered with Longhorn (<span class="mono">astreae</span> for system data and
-          <span class="mono">asteria</span> for user data), fronted by Traefik and backed by centralized identity via Keycloak.
+          <span class="mono">Atlas</span> is my attempt to fully replace all online services that I need or use with self-hosted versions. I care 
+          deeply about security both for the lab and the cluster and personally. My first hosted services was <span class="mono">VaultWarder</span>
+          but now the cluster hosts everything from email to ai. In my freetime, I'm always working on <span class="mono">Atlas</span> with small
+          services or organization improvements to make it better and cleaner and cooler. 
+        </p>
+        <p>
+          <span class="mono">Oceanus</span> is intentionally separated host for validator workloads while still feeding data back into the same
+          observability stack. SUI is a crypto currency I follow and believe in and so <span class="mono">Oceanus</span> is in my lab and is dedicated
+          hardware to extend their infrastructure and make the SUI project more resilient.
         </p>
       </div>
     </section>
@@ -91,7 +97,7 @@
 const skills = [
   "Python",
   "Linux",
-  "Kubernetes (k3s)",
+  "Kubernetes (k3s/k8s)",
   "Containers (Docker/OCI)",
   "GitOps (Flux)",
   "CI/CD (Jenkins)",
@@ -127,10 +133,15 @@ const timeline = [
     company: "Titan Lab (personal platform)",
     dates: "Apr 2020 – Present",
     points: [
-      "Operate a mixed arm64/amd64 environment with GitOps (Gitea → Jenkins → Harbor → Flux).",
-      "Centralize identity with Keycloak and front services via Traefik ingress.",
+      "Operate a mixed arm64/amd64 environment with GitOps (Gitea -> Jenkins -> Harbor -> Flux).",
+      "Centralized identity with Keycloak and front services via Traefik ingress.",
       "Run tiered Longhorn storage: astreae (system) and asteria (user).",
-      "Build observability with Grafana + VictoriaMetrics and dashboards around real service health.",
+      "Build observability with Grafana + VictoriaMetrics and OpenSearch dashboards around real service health and log tracking.",
+      "Audio, video, and text communication on a Matrix-LiveKit-Coturn-Element stack with mobile compatibility and AI chat integration.",
+      "Video streaming of home movies via Jellyfin and instant uploading/publishing with Pegasus.",
+      "Host crypto projects with a XRM node and a SUI validator.",
+      "Has a knowledge base about the cluster itself for AI bot awareness.",
+      "Vault based secret management - no critical information in Kubernetes secrets.",
     ],
   },
   {
