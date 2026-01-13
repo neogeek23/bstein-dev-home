@@ -57,6 +57,20 @@ export function fallbackServices() {
         link: "https://cloud.bstein.dev",
       },
       {
+        name: "Outline",
+        icon: "📝",
+        category: "productivity",
+        summary: "Team docs and knowledge base for Atlas users.",
+        link: "https://notes.bstein.dev",
+      },
+      {
+        name: "Planka",
+        icon: "🧭",
+        category: "productivity",
+        summary: "Kanban planning boards for tasks and projects.",
+        link: "https://tasks.bstein.dev",
+      },
+      {
         name: "VaultWarden",
         icon: "🔑",
         category: "security",

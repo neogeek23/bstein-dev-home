@@ -43,17 +43,29 @@
 <script setup>
 const sections = [
   {
-    title: "Cloud",
-    description: "Your personal cloud hub: files, photos, mail, calendars, etc.",
+    title: "Productivity",
+    description: "Docs, planning, and cloud workspace for Atlas users.",
     groups: [
       {
-        title: "Nextcloud",
+        title: "Workspace",
         apps: [
           {
-            name: "Cloud",
+            name: "Nextcloud",
             url: "https://cloud.bstein.dev",
             target: "_blank",
             description: "Storage, mail, photos, and office docs — the main Atlas hub.",
+          },
+          {
+            name: "Outline",
+            url: "https://notes.bstein.dev",
+            target: "_blank",
+            description: "Team docs and knowledge base.",
+          },
+          {
+            name: "Planka",
+            url: "https://tasks.bstein.dev",
+            target: "_blank",
+            description: "Kanban planning boards for projects.",
           },
         ],
       },
