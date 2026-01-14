@@ -151,6 +151,23 @@ const sections = [
     ],
   },
   {
+    title: "Health",
+    description: "Private wellness tracking with mobile apps.",
+    groups: [
+      {
+        title: "Fitness",
+        apps: [
+          {
+            name: "Atlas Health",
+            url: "https://health.bstein.dev",
+            target: "_blank",
+            description: "Workout and nutrition tracking (wger).",
+          },
+        ],
+      },
+    ],
+  },
+  {
     title: "Dev",
     description: "Build and ship: source control, CI, registry, and GitOps.",
     groups: [

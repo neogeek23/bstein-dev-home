@@ -61,6 +61,8 @@ ONBOARDING_STEPS: tuple[str, ...] = (
     "vaultwarden_browser_extension",
     "vaultwarden_desktop_app",
     "vaultwarden_mobile_app",
+    "health_data_notice",
+    "wger_login",
     "keycloak_password_rotated",
     "keycloak_mfa_optional",
     "element_recovery_key",

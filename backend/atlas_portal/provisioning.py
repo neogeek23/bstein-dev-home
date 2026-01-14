@@ -13,10 +13,13 @@ from .keycloak import admin_client
 from .nextcloud_mail_sync import trigger as trigger_nextcloud_mail_sync
 from .utils import random_password
 from .vaultwarden import invite_user
+from .wger_user_sync import trigger as trigger_wger_user_sync
 
 
 MAILU_EMAIL_ATTR = "mailu_email"
 MAILU_APP_PASSWORD_ATTR = "mailu_app_password"
+WGER_PASSWORD_ATTR = "wger_password"
+WGER_PASSWORD_UPDATED_ATTR = "wger_password_updated_at"
 REQUIRED_PROVISION_TASKS: tuple[str, ...] = (
     "keycloak_user",
     "keycloak_password",
@@ -24,6 +27,7 @@ REQUIRED_PROVISION_TASKS: tuple[str, ...] = (
     "mailu_app_password",
     "mailu_sync",
     "nextcloud_mail_sync",
+    "wger_account",
     "vaultwarden_invite",
 )
 
@@ -357,6 +361,46 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                         _upsert_task(conn, request_code, "nextcloud_mail_sync", "error", str(status_val))
             except Exception as exc:
                 _upsert_task(conn, request_code, "nextcloud_mail_sync", "error", _safe_error_detail(exc, "failed to sync nextcloud"))
+
+            # Task: ensure wger account exists
+            try:
+                if not user_id:
+                    raise RuntimeError("missing user id")
+
+                full = admin_client().get_user(user_id)
+                attrs = full.get("attributes") or {}
+                wger_password = ""
+                wger_password_updated_at = ""
+                if isinstance(attrs, dict):
+                    raw_pw = attrs.get(WGER_PASSWORD_ATTR)
+                    if isinstance(raw_pw, list) and raw_pw and isinstance(raw_pw[0], str):
+                        wger_password = raw_pw[0]
+                    elif isinstance(raw_pw, str) and raw_pw:
+                        wger_password = raw_pw
+                    raw_updated = attrs.get(WGER_PASSWORD_UPDATED_ATTR)
+                    if isinstance(raw_updated, list) and raw_updated and isinstance(raw_updated[0], str):
+                        wger_password_updated_at = raw_updated[0]
+                    elif isinstance(raw_updated, str) and raw_updated:
+                        wger_password_updated_at = raw_updated
+
+                if not wger_password:
+                    wger_password = random_password(20)
+                    admin_client().set_user_attribute(username, WGER_PASSWORD_ATTR, wger_password)
+
+                wger_email = mailu_email or contact_email or f"{username}@{settings.MAILU_DOMAIN}"
+
+                if not wger_password_updated_at:
+                    result = trigger_wger_user_sync(username, wger_email, wger_password, wait=True)
+                    status_val = result.get("status") if isinstance(result, dict) else "error"
+                    if status_val != "ok":
+                        raise RuntimeError(f"wger sync {status_val}")
+
+                    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    admin_client().set_user_attribute(username, WGER_PASSWORD_UPDATED_ATTR, now_iso)
+
+                _upsert_task(conn, request_code, "wger_account", "ok", None)
+            except Exception as exc:
+                _upsert_task(conn, request_code, "wger_account", "error", _safe_error_detail(exc, "failed to provision wger"))
 
             # Task: ensure Vaultwarden account exists (invite flow)
             try:

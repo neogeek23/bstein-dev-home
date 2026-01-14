@@ -123,7 +123,7 @@
         </div>
       </div>
 
-        <div class="account-stack">
+      <div class="account-stack">
         <div class="card module">
         <div class="module-head">
           <h2>Vaultwarden</h2>
@@ -162,6 +162,69 @@
         </div>
         <div v-if="vaultwarden.error" class="error-box">
           <div class="mono">{{ vaultwarden.error }}</div>
+        </div>
+      </div>
+
+        <div class="card module">
+        <div class="module-head">
+          <h2>Atlas Health (wger)</h2>
+          <span
+            class="pill mono"
+            :class="
+              wger.status === 'ready'
+                ? 'pill-ok'
+                : wger.status === 'needs provisioning' || wger.status === 'login required'
+                  ? 'pill-warn'
+                  : wger.status === 'unavailable' || wger.status === 'error'
+                    ? 'pill-bad'
+                    : ''
+            "
+          >
+            {{ wger.status }}
+          </span>
+        </div>
+        <p class="muted">
+          Workout + nutrition tracking with the wger mobile app. Sign in with the credentials below and set the server
+          URL to health.bstein.dev in the app.
+        </p>
+        <div class="kv">
+          <div class="row">
+            <span class="k mono">URL</span>
+            <a class="v mono link" href="https://health.bstein.dev" target="_blank" rel="noreferrer">health.bstein.dev</a>
+          </div>
+          <div class="row">
+            <span class="k mono">Username</span>
+            <span class="v mono">{{ wger.username || auth.username }}</span>
+          </div>
+          <div class="row">
+            <span class="k mono">Updated</span>
+            <span class="v mono">{{ wger.passwordUpdatedAt || "unknown" }}</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill mono" type="button" :disabled="wger.resetting" @click="resetWger">
+            {{ wger.resetting ? "Resetting..." : "Reset wger password" }}
+          </button>
+        </div>
+        <div v-if="wger.password" class="secret-box">
+          <div class="secret-head">
+            <div class="pill mono">Password</div>
+            <div class="secret-actions">
+              <button class="copy mono" type="button" @click="copy('wger-password', wger.password)">
+                copy
+                <span v-if="copied['wger-password']" class="copied">copied</span>
+              </button>
+              <button class="copy mono" type="button" @click="wger.revealPassword = !wger.revealPassword">
+                {{ wger.revealPassword ? "hide" : "show" }}
+              </button>
+            </div>
+          </div>
+          <div class="mono secret">{{ wger.revealPassword ? wger.password : "••••••••••••••••" }}</div>
+          <div class="hint mono">Use this in the wger mobile app and web UI.</div>
+        </div>
+        <div v-else class="hint mono">No password available yet. Try resetting or check back later.</div>
+        <div v-if="wger.error" class="error-box">
+          <div class="mono">{{ wger.error }}</div>
         </div>
       </div>
 
@@ -290,6 +353,16 @@ const nextcloudMail = reactive({
   error: "",
 });
 
+const wger = reactive({
+  status: "loading",
+  username: "",
+  password: "",
+  passwordUpdatedAt: "",
+  revealPassword: false,
+  resetting: false,
+  error: "",
+});
+
 const admin = reactive({
   enabled: false,
   loading: false,
@@ -311,6 +384,7 @@ onMounted(() => {
     nextcloudMail.status = "login required";
     jellyfin.status = "login required";
     vaultwarden.status = "login required";
+    wger.status = "login required";
   }
 });
 
@@ -323,6 +397,7 @@ watch(
       nextcloudMail.status = "login required";
       jellyfin.status = "login required";
       vaultwarden.status = "login required";
+      wger.status = "login required";
       admin.enabled = false;
       admin.requests = [];
       return;
@@ -338,6 +413,7 @@ async function refreshOverview() {
   jellyfin.error = "";
   vaultwarden.error = "";
   nextcloudMail.error = "";
+  wger.error = "";
   try {
     const resp = await authFetch("/api/account/overview", {
       headers: { Accept: "application/json" },
@@ -355,6 +431,10 @@ async function refreshOverview() {
     nextcloudMail.primaryEmail = data.nextcloud_mail?.primary_email || "";
     nextcloudMail.accountCount = data.nextcloud_mail?.account_count || "";
     nextcloudMail.syncedAt = data.nextcloud_mail?.synced_at || "";
+    wger.status = data.wger?.status || "unknown";
+    wger.username = data.wger?.username || auth.username;
+    wger.password = data.wger?.password || "";
+    wger.passwordUpdatedAt = data.wger?.password_updated_at || "";
     vaultwarden.status = data.vaultwarden?.status || "unknown";
     vaultwarden.username = data.vaultwarden?.username || auth.email || auth.username;
     vaultwarden.syncedAt = data.vaultwarden?.synced_at || "";
@@ -365,6 +445,7 @@ async function refreshOverview() {
   } catch (err) {
     mailu.status = "unavailable";
     nextcloudMail.status = "unavailable";
+    wger.status = "unavailable";
     vaultwarden.status = "unavailable";
     jellyfin.status = "unavailable";
     jellyfin.syncStatus = "";
@@ -372,6 +453,7 @@ async function refreshOverview() {
     const message = err?.message ? `Failed to load account status (${err.message})` : "Failed to load account status.";
     mailu.error = message;
     nextcloudMail.error = message;
+    wger.error = message;
     vaultwarden.error = message;
     jellyfin.error = message;
   }
@@ -433,6 +515,25 @@ async function rotateMailu() {
     mailu.error = err.message || "Rotation failed";
   } finally {
     mailu.rotating = false;
+  }
+}
+
+async function resetWger() {
+  wger.error = "";
+  wger.resetting = true;
+  try {
+    const resp = await authFetch("/api/account/wger/reset", { method: "POST" });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
+    if (data.password) {
+      wger.password = data.password;
+      wger.revealPassword = true;
+    }
+    await refreshOverview();
+  } catch (err) {
+    wger.error = err.message || "Reset failed";
+  } finally {
+    wger.resetting = false;
   }
 }
 
