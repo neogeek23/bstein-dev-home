@@ -143,7 +143,7 @@ export function fallbackServices() {
         link: "https://pegasus.bstein.dev",
       },
       {
-        name: "Atlas Health",
+        name: "Wger",
         icon: "🏋️",
         category: "health",
         summary: "Workout + nutrition tracking with the wger mobile app.",

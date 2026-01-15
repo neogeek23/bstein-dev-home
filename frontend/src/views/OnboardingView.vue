@@ -212,15 +212,15 @@
                 :disabled="!auth.authenticated || loading || isStepBlocked('health_data_notice')"
                 @change="toggleStep('health_data_notice', $event)"
               />
-              <span>Review the health data notice</span>
+              <span>Review the Wger health data notice</span>
               <span class="pill mono auto-pill" :class="stepPillClass('health_data_notice')">
                 {{ stepPillLabel("health_data_notice") }}
               </span>
             </label>
             <p class="muted">
-              Atlas Health is a personal wellness tool, not medical advice. Use it at your own risk. Your health data
-              belongs to you and will never be sold or used beyond providing the service. We apply best practices to
-              protect it, but no system is risk-free.
+              Wger is a personal wellness tool, not medical advice. Use it at your own risk. Your health data belongs to
+              you and will never be sold or used beyond providing the service. We apply best practices to protect it,
+              but no system is risk-free.
             </p>
           </li>
 
@@ -232,7 +232,7 @@
                 :disabled="!auth.authenticated || loading || isStepBlocked('wger_login')"
                 @change="toggleStep('wger_login', $event)"
               />
-              <span>Sign in to Atlas Health (wger)</span>
+              <span>Sign in to Wger</span>
               <span class="pill mono auto-pill" :class="stepPillClass('wger_login')">
                 {{ stepPillLabel("wger_login") }}
               </span>

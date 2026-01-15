@@ -66,6 +66,12 @@ const sections = [
             target: "_blank",
             description: "Kanban planning boards for projects.",
           },
+          {
+            name: "Wger",
+            url: "https://health.bstein.dev",
+            target: "_blank",
+            description: "Workout + nutrition tracking with the wger mobile app.",
+          },
         ],
       },
     ],
@@ -145,23 +151,6 @@ const sections = [
             url: "https://pegasus.bstein.dev",
             target: "_blank",
             description: "Mobile-friendly upload/publish into Jellyfin.",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    title: "Health",
-    description: "Private wellness tracking with mobile apps.",
-    groups: [
-      {
-        title: "Fitness",
-        apps: [
-          {
-            name: "Atlas Health",
-            url: "https://health.bstein.dev",
-            target: "_blank",
-            description: "Workout and nutrition tracking (wger).",
           },
         ],
       },

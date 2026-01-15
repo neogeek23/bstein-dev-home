@@ -167,7 +167,7 @@
 
         <div class="card module">
         <div class="module-head">
-          <h2>Atlas Health (wger)</h2>
+          <h2>Wger</h2>
           <span
             class="pill mono"
             :class="
