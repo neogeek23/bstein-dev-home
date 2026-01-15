@@ -124,6 +124,8 @@ def register(app) -> None:
                     not keycloak_email
                     or not mailu_email
                     or not mailu_app_password
+                    or not wger_password
+                    or not wger_password_updated_at
                     or not vaultwarden_email
                     or not vaultwarden_status
                     or not vaultwarden_synced_at

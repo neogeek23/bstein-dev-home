@@ -140,7 +140,10 @@
             {{ vaultwarden.status }}
           </span>
         </div>
-        <p class="muted">
+        <p
+          v-if="vaultwarden.status !== 'ready' && vaultwarden.status !== 'already_present'"
+          class="muted"
+        >
           Password manager for Atlas accounts. Store your Element recovery key here. Signups are admin-provisioned.
         </p>
         <div class="kv">
