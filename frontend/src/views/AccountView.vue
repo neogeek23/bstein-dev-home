@@ -114,7 +114,7 @@
           </div>
         </div>
         <div class="actions">
-          <button class="pill mono" type="button" :disabled="nextcloudMail.syncing" @click="syncNextcloudMail">
+          <button class="primary" type="button" :disabled="nextcloudMail.syncing" @click="syncNextcloudMail">
             {{ nextcloudMail.syncing ? "Syncing..." : "Sync Nextcloud Mail now" }}
           </button>
         </div>
@@ -200,12 +200,12 @@
             <span class="v mono">{{ wger.username || auth.username }}</span>
           </div>
           <div class="row">
-            <span class="k mono">Updated</span>
+            <span class="k mono">Password updated</span>
             <span class="v mono">{{ wger.passwordUpdatedAt || "unknown" }}</span>
           </div>
         </div>
         <div class="actions">
-          <button class="pill mono" type="button" :disabled="wger.resetting" @click="resetWger">
+          <button class="primary" type="button" :disabled="wger.resetting" @click="resetWger">
             {{ wger.resetting ? "Resetting..." : "Reset wger password" }}
           </button>
         </div>
