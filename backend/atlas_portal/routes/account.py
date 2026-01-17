@@ -11,6 +11,7 @@ from .. import settings
 from ..keycloak import admin_client, require_auth, require_account_access
 from ..nextcloud_mail_sync import trigger as trigger_nextcloud_mail_sync
 from ..utils import random_password
+from ..firefly_user_sync import trigger as trigger_firefly_user_sync
 from ..wger_user_sync import trigger as trigger_wger_user_sync
 
 
@@ -44,6 +45,9 @@ def register(app) -> None:
         wger_status = "ready"
         wger_password = ""
         wger_password_updated_at = ""
+        firefly_status = "ready"
+        firefly_password = ""
+        firefly_password_updated_at = ""
         vaultwarden_email = ""
         vaultwarden_status = ""
         vaultwarden_synced_at = ""
@@ -55,6 +59,7 @@ def register(app) -> None:
         if not admin_client().ready():
             mailu_status = "server not configured"
             wger_status = "server not configured"
+            firefly_status = "server not configured"
             jellyfin_status = "server not configured"
             jellyfin_sync_status = "unknown"
             jellyfin_sync_detail = "keycloak admin not configured"
@@ -103,6 +108,16 @@ def register(app) -> None:
                         wger_password_updated_at = str(raw_wger_updated[0])
                     elif isinstance(raw_wger_updated, str) and raw_wger_updated:
                         wger_password_updated_at = raw_wger_updated
+                    raw_firefly_password = attrs.get("firefly_password")
+                    if isinstance(raw_firefly_password, list) and raw_firefly_password:
+                        firefly_password = str(raw_firefly_password[0])
+                    elif isinstance(raw_firefly_password, str) and raw_firefly_password:
+                        firefly_password = raw_firefly_password
+                    raw_firefly_updated = attrs.get("firefly_password_updated_at")
+                    if isinstance(raw_firefly_updated, list) and raw_firefly_updated:
+                        firefly_password_updated_at = str(raw_firefly_updated[0])
+                    elif isinstance(raw_firefly_updated, str) and raw_firefly_updated:
+                        firefly_password_updated_at = raw_firefly_updated
                     raw_vw_email = attrs.get("vaultwarden_email")
                     if isinstance(raw_vw_email, list) and raw_vw_email:
                         vaultwarden_email = str(raw_vw_email[0])
@@ -126,6 +141,8 @@ def register(app) -> None:
                     or not mailu_app_password
                     or not wger_password
                     or not wger_password_updated_at
+                    or not firefly_password
+                    or not firefly_password_updated_at
                     or not vaultwarden_email
                     or not vaultwarden_status
                     or not vaultwarden_synced_at
@@ -178,6 +195,18 @@ def register(app) -> None:
                                 wger_password_updated_at = str(raw_wger_updated[0])
                             elif isinstance(raw_wger_updated, str) and raw_wger_updated:
                                 wger_password_updated_at = raw_wger_updated
+                        if not firefly_password:
+                            raw_firefly_password = attrs.get("firefly_password")
+                            if isinstance(raw_firefly_password, list) and raw_firefly_password:
+                                firefly_password = str(raw_firefly_password[0])
+                            elif isinstance(raw_firefly_password, str) and raw_firefly_password:
+                                firefly_password = raw_firefly_password
+                        if not firefly_password_updated_at:
+                            raw_firefly_updated = attrs.get("firefly_password_updated_at")
+                            if isinstance(raw_firefly_updated, list) and raw_firefly_updated:
+                                firefly_password_updated_at = str(raw_firefly_updated[0])
+                            elif isinstance(raw_firefly_updated, str) and raw_firefly_updated:
+                                firefly_password_updated_at = raw_firefly_updated
                         if not vaultwarden_email:
                             raw_vw_email = attrs.get("vaultwarden_email")
                             if isinstance(raw_vw_email, list) and raw_vw_email:
@@ -200,6 +229,7 @@ def register(app) -> None:
                 mailu_status = "unavailable"
                 nextcloud_mail_status = "unavailable"
                 wger_status = "unavailable"
+                firefly_status = "unavailable"
                 vaultwarden_status = "unavailable"
                 jellyfin_status = "unavailable"
                 jellyfin_sync_status = "unknown"
@@ -213,6 +243,9 @@ def register(app) -> None:
 
         if not wger_password and wger_status == "ready":
             wger_status = "needs provisioning"
+
+        if not firefly_password and firefly_status == "ready":
+            firefly_status = "needs provisioning"
 
         if nextcloud_mail_status == "unknown":
             try:
@@ -258,6 +291,12 @@ def register(app) -> None:
                     "username": username,
                     "password": wger_password,
                     "password_updated_at": wger_password_updated_at,
+                },
+                "firefly": {
+                    "status": firefly_status,
+                    "username": mailu_email or username,
+                    "password": firefly_password,
+                    "password_updated_at": firefly_password_updated_at,
                 },
                 "vaultwarden": {
                     "status": vaultwarden_status,
@@ -374,6 +413,57 @@ def register(app) -> None:
             return jsonify({"error": "failed to store wger password"}), 502
 
         return jsonify({"status": "ok", "password": password})
+
+    @app.route("/api/account/firefly/reset", methods=["POST"])
+    @require_auth
+    def account_firefly_reset() -> Any:
+        ok, resp = require_account_access()
+        if not ok:
+            return resp
+        if not admin_client().ready():
+            return jsonify({"error": "server not configured"}), 503
+
+        username = g.keycloak_username
+        if not username:
+            return jsonify({"error": "missing username"}), 400
+
+        keycloak_email = g.keycloak_email or ""
+        mailu_email = ""
+        try:
+            user = admin_client().find_user(username) or {}
+            attrs = user.get("attributes") if isinstance(user, dict) else None
+            if isinstance(attrs, dict):
+                raw_mailu = attrs.get("mailu_email")
+                if isinstance(raw_mailu, list) and raw_mailu:
+                    mailu_email = str(raw_mailu[0])
+                elif isinstance(raw_mailu, str) and raw_mailu:
+                    mailu_email = raw_mailu
+        except Exception:
+            pass
+
+        email = mailu_email or keycloak_email or f\"{username}@{settings.MAILU_DOMAIN}\"
+        password = random_password(24)
+
+        try:
+            result = trigger_firefly_user_sync(username, email, password, wait=True)
+            status_val = result.get(\"status\") if isinstance(result, dict) else \"error\"
+            if status_val != \"ok\":
+                raise RuntimeError(f\"firefly sync {status_val}\")
+        except Exception as exc:
+            message = str(exc).strip() or \"firefly sync failed\"
+            return jsonify({\"error\": message}), 502
+
+        try:
+            admin_client().set_user_attribute(username, \"firefly_password\", password)
+            admin_client().set_user_attribute(
+                username,
+                \"firefly_password_updated_at\",
+                time.strftime(\"%Y-%m-%dT%H:%M:%SZ\", time.gmtime()),
+            )
+        except Exception:
+            return jsonify({\"error\": \"failed to store firefly password\"}), 502
+
+        return jsonify({\"status\": \"ok\", \"password\": password})
 
     @app.route("/api/account/nextcloud/mail/sync", methods=["POST"])
     @require_auth

@@ -150,6 +150,20 @@ export function fallbackServices() {
         link: "https://health.bstein.dev",
       },
       {
+        name: "Actual Budget",
+        icon: "💸",
+        category: "finance",
+        summary: "Local-first budgeting with Keycloak SSO.",
+        link: "https://budget.bstein.dev",
+      },
+      {
+        name: "Firefly III",
+        icon: "💵",
+        category: "finance",
+        summary: "Personal finance manager with Abacus mobile sync.",
+        link: "https://money.bstein.dev",
+      },
+      {
         name: "Grafana",
         icon: "📈",
         category: "observability",

@@ -77,6 +77,29 @@ const sections = [
     ],
   },
   {
+    title: "Finance",
+    description: "Personal budgeting and expense tracking.",
+    groups: [
+      {
+        title: "Money",
+        apps: [
+          {
+            name: "Actual Budget",
+            url: "https://budget.bstein.dev",
+            target: "_blank",
+            description: "Local-first budgets and envelopes with SSO.",
+          },
+          {
+            name: "Firefly III",
+            url: "https://money.bstein.dev",
+            target: "_blank",
+            description: "Expense tracking with Abacus mobile sync.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     title: "Security",
     description: "Passwords for humans, secrets for infrastructure.",
     groups: [

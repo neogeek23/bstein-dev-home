@@ -233,6 +233,69 @@
 
         <div class="card module">
         <div class="module-head">
+          <h2>Firefly III</h2>
+          <span
+            class="pill mono"
+            :class="
+              firefly.status === 'ready'
+                ? 'pill-ok'
+                : firefly.status === 'needs provisioning' || firefly.status === 'login required'
+                  ? 'pill-warn'
+                  : firefly.status === 'unavailable' || firefly.status === 'error'
+                    ? 'pill-bad'
+                    : ''
+            "
+          >
+            {{ firefly.status }}
+          </span>
+        </div>
+        <p class="muted">
+          Personal finance manager for budgets and spending. Sign in with the credentials below and set the server URL
+          to money.bstein.dev in the Abacus mobile app.
+        </p>
+        <div class="kv">
+          <div class="row">
+            <span class="k mono">URL</span>
+            <a class="v mono link" href="https://money.bstein.dev" target="_blank" rel="noreferrer">money.bstein.dev</a>
+          </div>
+          <div class="row">
+            <span class="k mono">Username</span>
+            <span class="v mono">{{ firefly.username || auth.email || auth.username }}</span>
+          </div>
+          <div class="row">
+            <span class="k mono">Password updated</span>
+            <span class="v mono">{{ firefly.passwordUpdatedAt || "unknown" }}</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="primary" type="button" :disabled="firefly.resetting" @click="resetFirefly">
+            {{ firefly.resetting ? "Resetting..." : "Reset Firefly password" }}
+          </button>
+        </div>
+        <div v-if="firefly.password" class="secret-box">
+          <div class="secret-head">
+            <div class="pill mono">Password</div>
+            <div class="secret-actions">
+              <button class="copy mono" type="button" @click="copy('firefly-password', firefly.password)">
+                copy
+                <span v-if="copied['firefly-password']" class="copied">copied</span>
+              </button>
+              <button class="copy mono" type="button" @click="firefly.revealPassword = !firefly.revealPassword">
+                {{ firefly.revealPassword ? "hide" : "show" }}
+              </button>
+            </div>
+          </div>
+          <div class="mono secret">{{ firefly.revealPassword ? firefly.password : "••••••••••••••••" }}</div>
+          <div class="hint mono">Use this in Firefly III and the Abacus app.</div>
+        </div>
+        <div v-else class="hint mono">No password available yet. Try resetting or check back later.</div>
+        <div v-if="firefly.error" class="error-box">
+          <div class="mono">{{ firefly.error }}</div>
+        </div>
+      </div>
+
+        <div class="card module">
+        <div class="module-head">
           <h2>Jellyfin</h2>
           <span
             class="pill mono"
@@ -366,6 +429,16 @@ const wger = reactive({
   error: "",
 });
 
+const firefly = reactive({
+  status: "loading",
+  username: "",
+  password: "",
+  passwordUpdatedAt: "",
+  revealPassword: false,
+  resetting: false,
+  error: "",
+});
+
 const admin = reactive({
   enabled: false,
   loading: false,
@@ -388,6 +461,7 @@ onMounted(() => {
     jellyfin.status = "login required";
     vaultwarden.status = "login required";
     wger.status = "login required";
+    firefly.status = "login required";
   }
 });
 
@@ -401,6 +475,7 @@ watch(
       jellyfin.status = "login required";
       vaultwarden.status = "login required";
       wger.status = "login required";
+      firefly.status = "login required";
       admin.enabled = false;
       admin.requests = [];
       return;
@@ -417,6 +492,7 @@ async function refreshOverview() {
   vaultwarden.error = "";
   nextcloudMail.error = "";
   wger.error = "";
+  firefly.error = "";
   try {
     const resp = await authFetch("/api/account/overview", {
       headers: { Accept: "application/json" },
@@ -438,6 +514,10 @@ async function refreshOverview() {
     wger.username = data.wger?.username || auth.username;
     wger.password = data.wger?.password || "";
     wger.passwordUpdatedAt = data.wger?.password_updated_at || "";
+    firefly.status = data.firefly?.status || "unknown";
+    firefly.username = data.firefly?.username || auth.email || auth.username;
+    firefly.password = data.firefly?.password || "";
+    firefly.passwordUpdatedAt = data.firefly?.password_updated_at || "";
     vaultwarden.status = data.vaultwarden?.status || "unknown";
     vaultwarden.username = data.vaultwarden?.username || auth.email || auth.username;
     vaultwarden.syncedAt = data.vaultwarden?.synced_at || "";
@@ -449,6 +529,7 @@ async function refreshOverview() {
     mailu.status = "unavailable";
     nextcloudMail.status = "unavailable";
     wger.status = "unavailable";
+    firefly.status = "unavailable";
     vaultwarden.status = "unavailable";
     jellyfin.status = "unavailable";
     jellyfin.syncStatus = "";
@@ -457,6 +538,7 @@ async function refreshOverview() {
     mailu.error = message;
     nextcloudMail.error = message;
     wger.error = message;
+    firefly.error = message;
     vaultwarden.error = message;
     jellyfin.error = message;
   }
@@ -537,6 +619,25 @@ async function resetWger() {
     wger.error = err.message || "Reset failed";
   } finally {
     wger.resetting = false;
+  }
+}
+
+async function resetFirefly() {
+  firefly.error = "";
+  firefly.resetting = true;
+  try {
+    const resp = await authFetch("/api/account/firefly/reset", { method: "POST" });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
+    if (data.password) {
+      firefly.password = data.password;
+      firefly.revealPassword = true;
+    }
+    await refreshOverview();
+  } catch (err) {
+    firefly.error = err.message || "Reset failed";
+  } finally {
+    firefly.resetting = false;
   }
 }
 
