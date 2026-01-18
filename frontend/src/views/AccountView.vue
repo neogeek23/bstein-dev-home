@@ -250,8 +250,8 @@
           </span>
         </div>
         <p class="muted">
-          Personal finance manager for budgets and spending. Sign in with the credentials below and set the server URL
-          to money.bstein.dev in the Abacus mobile app.
+          Personal finance manager for budgets and spending. Sign in with the email below and set the server URL to
+          money.bstein.dev in the Abacus mobile app.
         </p>
         <div class="kv">
           <div class="row">
@@ -259,7 +259,7 @@
             <a class="v mono link" href="https://money.bstein.dev" target="_blank" rel="noreferrer">money.bstein.dev</a>
           </div>
           <div class="row">
-            <span class="k mono">Username</span>
+            <span class="k mono">Email</span>
             <span class="v mono">{{ firefly.username || auth.email || auth.username }}</span>
           </div>
           <div class="row">

@@ -236,6 +236,7 @@ def register(app) -> None:
                 jellyfin_sync_detail = "unavailable"
 
         mailu_username = mailu_email or (f"{username}@{settings.MAILU_DOMAIN}" if username else "")
+        firefly_username = mailu_email or keycloak_email or username
         vaultwarden_username = vaultwarden_email or mailu_username
 
         if not mailu_app_password and mailu_status == "ready":
@@ -294,7 +295,7 @@ def register(app) -> None:
                 },
                 "firefly": {
                     "status": firefly_status,
-                    "username": mailu_email or username,
+                    "username": firefly_username,
                     "password": firefly_password,
                     "password_updated_at": firefly_password_updated_at,
                 },
