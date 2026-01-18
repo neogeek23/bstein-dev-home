@@ -451,6 +451,49 @@
           </li>
         </ul>
 
+        <div class="mobile-guides">
+          <div class="module-head">
+            <h3>Mobile app guides</h3>
+            <span class="pill mono">step-by-step</span>
+          </div>
+          <p class="muted">
+            Each guide expands with screenshots. Set the server URL before logging in so everything points at Atlas.
+          </p>
+          <div class="guide-grid">
+            <div v-for="guide in mobileGuides" :key="guide.id" class="card module guide-card">
+              <div class="module-head">
+                <h3>{{ guide.title }}</h3>
+                <span class="pill mono">{{ guide.app }}</span>
+              </div>
+              <p class="muted">{{ guide.description }}</p>
+              <div class="kv">
+                <div v-for="field in guide.fields" :key="`${guide.id}-${field.label}`" class="row">
+                  <span class="k mono">{{ field.label }}</span>
+                  <span class="v mono">
+                    <a v-if="field.href" class="guide-link" :href="field.href" target="_blank" rel="noreferrer">
+                      {{ field.value }}
+                    </a>
+                    <span v-else>{{ field.value }}</span>
+                  </span>
+                </div>
+              </div>
+              <div class="guide-actions">
+                <a class="pill mono guide-link" :href="guide.url" target="_blank" rel="noreferrer">Open</a>
+              </div>
+              <details class="guide-details">
+                <summary class="mono">Photo guide</summary>
+                <div v-if="guideShots[guide.id] && guideShots[guide.id].length" class="guide-images">
+                  <figure v-for="(shot, index) in guideShots[guide.id]" :key="shot.url" class="guide-shot">
+                    <img :src="shot.url" :alt="`${guide.title} step ${index + 1}`" loading="lazy" />
+                    <figcaption v-if="shot.label" class="mono">{{ shot.label }}</figcaption>
+                  </figure>
+                </div>
+                <p v-else class="muted">Guide coming soon.</p>
+              </details>
+            </div>
+          </div>
+        </div>
+
         <div v-if="status === 'ready'" class="ready-box">
           <h3>You're ready</h3>
           <p class="muted">
@@ -536,6 +579,112 @@ const extraSteps = [
     primaryLink: { href: "https://stream.bstein.dev", text: "Jellyfin" },
   },
 ];
+
+// Guide images: drop files into src/assets/onboarding/<guideId>/01-step.png to auto-load and order.
+const guideShots = buildGuideShots(
+  import.meta.glob("../assets/onboarding/**/*.{png,jpg,jpeg,webp}", { eager: true, as: "url" }),
+);
+
+const mobileGuides = [
+  {
+    id: "vaultwarden",
+    title: "Vaultwarden",
+    app: "Bitwarden",
+    description: "Password manager with autofill across devices.",
+    url: "https://vault.bstein.dev",
+    fields: [
+      { label: "Server", value: "vault.bstein.dev" },
+      { label: "Login", value: "Atlas email + password" },
+    ],
+  },
+  {
+    id: "elementx",
+    title: "Element X",
+    app: "Matrix chat",
+    description: "Secure chat for Othrys rooms and direct messages.",
+    url: "https://live.bstein.dev",
+    fields: [
+      { label: "Homeserver", value: "live.bstein.dev" },
+      { label: "Login", value: "Atlas username + password" },
+    ],
+  },
+  {
+    id: "wger",
+    title: "Wger",
+    app: "Health tracking",
+    description: "Workout + nutrition tracking for Atlas.",
+    url: "https://health.bstein.dev",
+    fields: [
+      { label: "Server", value: "health.bstein.dev" },
+      { label: "Login", value: "Use Account page credentials" },
+    ],
+  },
+  {
+    id: "firefly",
+    title: "Firefly III",
+    app: "Abacus",
+    description: "Personal finance manager for budgets and spending.",
+    url: "https://money.bstein.dev",
+    fields: [
+      { label: "Server", value: "money.bstein.dev" },
+      { label: "Login", value: "Use Account page credentials" },
+    ],
+  },
+  {
+    id: "nextcloud",
+    title: "Nextcloud",
+    app: "Files + mail",
+    description: "Files, calendar, and mail on the go.",
+    url: "https://cloud.bstein.dev",
+    fields: [
+      { label: "Server", value: "cloud.bstein.dev" },
+      { label: "Login", value: "Atlas username + password" },
+    ],
+  },
+  {
+    id: "jellyfin",
+    title: "Jellyfin",
+    app: "Media streaming",
+    description: "Personal media library for Atlas.",
+    url: "https://stream.bstein.dev",
+    fields: [
+      { label: "Server", value: "stream.bstein.dev" },
+      { label: "Login", value: "Atlas username + password" },
+    ],
+  },
+];
+
+function buildGuideShots(rawShots) {
+  const grouped = {};
+  for (const [path, url] of Object.entries(rawShots)) {
+    const normalized = path.replace(/\\/g, "/");
+    const parts = normalized.split("/assets/onboarding/");
+    if (parts.length < 2) continue;
+    const [guideId, file] = parts[1].split("/");
+    if (!guideId || !file) continue;
+    const order = guideOrder(file);
+    const label = guideLabel(file);
+    if (!grouped[guideId]) grouped[guideId] = [];
+    grouped[guideId].push({ url, order, label, file });
+  }
+  Object.values(grouped).forEach((shots) => {
+    shots.sort((a, b) => (a.order - b.order) || a.file.localeCompare(b.file));
+  });
+  return grouped;
+}
+
+function guideOrder(filename) {
+  const prefix = filename.match(/^(\d{1,3})/);
+  if (prefix) return Number(prefix[1]);
+  const step = filename.match(/step[-_]?(\d{1,3})/i);
+  if (step) return Number(step[1]);
+  return Number.MAX_SAFE_INTEGER;
+}
+
+function guideLabel(filename) {
+  const base = filename.replace(/\.(png|jpe?g|webp)$/i, "");
+  return base.replace(/^\d+[-_]?/, "").replace(/[-_]/g, " ").trim();
+}
 
 function statusLabel(value) {
   const key = (value || "").trim();
@@ -1226,6 +1375,73 @@ button.secondary {
   padding-left: 18px;
   display: grid;
   gap: 6px;
+}
+
+.mobile-guides {
+  margin-top: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.guide-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 10px;
+}
+
+.guide-link {
+  color: rgba(125, 208, 255, 0.9);
+  text-decoration: none;
+}
+
+.guide-details {
+  margin-top: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.16);
+  padding: 10px 12px;
+}
+
+.guide-details summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.guide-images {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.guide-shot {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.guide-shot img {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.guide-shot figcaption {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 @media (max-width: 560px) {
