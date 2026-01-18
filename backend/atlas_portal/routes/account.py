@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import socket
 import time
+from urllib.parse import quote
 from typing import Any
 
 import httpx
 from flask import jsonify, g, request
 
 from .. import settings
+from ..db import connect
 from ..keycloak import admin_client, require_auth, require_account_access
 from ..nextcloud_mail_sync import trigger as trigger_nextcloud_mail_sync
 from ..utils import random_password
@@ -55,6 +57,7 @@ def register(app) -> None:
         jellyfin_sync_status = "unknown"
         jellyfin_sync_detail = ""
         jellyfin_user_is_ldap = False
+        onboarding_url = ""
 
         if not admin_client().ready():
             mailu_status = "server not configured"
@@ -277,9 +280,30 @@ def register(app) -> None:
         if not vaultwarden_status:
             vaultwarden_status = "needs provisioning"
 
+        if settings.PORTAL_DATABASE_URL and username:
+            request_code = ""
+            try:
+                with connect() as conn:
+                    row = conn.execute(
+                        "SELECT request_code FROM access_requests WHERE username = %s ORDER BY created_at DESC LIMIT 1",
+                        (username,),
+                    ).fetchone()
+                    if not row and keycloak_email:
+                        row = conn.execute(
+                            "SELECT request_code FROM access_requests WHERE contact_email = %s ORDER BY created_at DESC LIMIT 1",
+                            (keycloak_email,),
+                        ).fetchone()
+                    if row and isinstance(row, dict):
+                        request_code = str(row.get("request_code") or "").strip()
+            except Exception:
+                request_code = ""
+            if request_code:
+                onboarding_url = f"{settings.PORTAL_PUBLIC_BASE_URL}/onboarding?code={quote(request_code)}"
+
         return jsonify(
             {
                 "user": {"username": username, "email": keycloak_email, "groups": g.keycloak_groups},
+                "onboarding_url": onboarding_url,
                 "mailu": {"status": mailu_status, "username": mailu_username, "app_password": mailu_app_password},
                 "nextcloud_mail": {
                     "status": nextcloud_mail_status,

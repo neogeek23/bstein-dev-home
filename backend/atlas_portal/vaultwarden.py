@@ -99,12 +99,15 @@ _ADMIN_LOCK = threading.Lock()
 _ADMIN_SESSION: httpx.Client | None = None
 _ADMIN_SESSION_EXPIRES_AT: float = 0.0
 _ADMIN_SESSION_BASE_URL: str = ""
+_ADMIN_RATE_LIMITED_UNTIL: float = 0.0
 
 
 def _admin_session(base_url: str) -> httpx.Client:
-    global _ADMIN_SESSION, _ADMIN_SESSION_EXPIRES_AT, _ADMIN_SESSION_BASE_URL
+    global _ADMIN_SESSION, _ADMIN_SESSION_EXPIRES_AT, _ADMIN_SESSION_BASE_URL, _ADMIN_RATE_LIMITED_UNTIL
     now = time.time()
     with _ADMIN_LOCK:
+        if _ADMIN_RATE_LIMITED_UNTIL and now < _ADMIN_RATE_LIMITED_UNTIL:
+            raise RuntimeError("vaultwarden rate limited")
         if _ADMIN_SESSION and now < _ADMIN_SESSION_EXPIRES_AT and _ADMIN_SESSION_BASE_URL == base_url:
             return _ADMIN_SESSION
 
@@ -132,6 +135,7 @@ def _admin_session(base_url: str) -> httpx.Client:
         # Vaultwarden can rate-limit admin login attempts, so keep this session cached briefly.
         resp = client.post("/admin", data={"token": token})
         if resp.status_code == 429:
+            _ADMIN_RATE_LIMITED_UNTIL = now + float(settings.VAULTWARDEN_ADMIN_RATE_LIMIT_BACKOFF_SEC)
             raise RuntimeError("vaultwarden rate limited")
         resp.raise_for_status()
 
@@ -142,9 +146,12 @@ def _admin_session(base_url: str) -> httpx.Client:
 
 
 def invite_user(email: str) -> VaultwardenInvite:
+    global _ADMIN_RATE_LIMITED_UNTIL
     email = (email or "").strip()
     if not email or "@" not in email:
         return VaultwardenInvite(ok=False, status="invalid_email", detail="email invalid")
+    if _ADMIN_RATE_LIMITED_UNTIL and time.time() < _ADMIN_RATE_LIMITED_UNTIL:
+        return VaultwardenInvite(ok=False, status="rate_limited", detail="vaultwarden rate limited")
 
     # Prefer the service name when it works; fall back to pod IP because the Service can be misconfigured.
     base_url = f"http://{settings.VAULTWARDEN_SERVICE_HOST}"
@@ -163,6 +170,7 @@ def invite_user(email: str) -> VaultwardenInvite:
             session = _admin_session(candidate)
             resp = session.post("/admin/invite", json={"email": email})
             if resp.status_code == 429:
+                _ADMIN_RATE_LIMITED_UNTIL = time.time() + float(settings.VAULTWARDEN_ADMIN_RATE_LIMIT_BACKOFF_SEC)
                 return VaultwardenInvite(ok=False, status="rate_limited", detail="vaultwarden rate limited")
 
             if resp.status_code in {200, 201, 204}:
@@ -188,7 +196,8 @@ def invite_user(email: str) -> VaultwardenInvite:
             last_error = f"status {resp.status_code}"
         except Exception as exc:
             last_error = str(exc)
+            if "rate limited" in last_error.lower():
+                return VaultwardenInvite(ok=False, status="rate_limited", detail="vaultwarden rate limited")
             continue
 
     return VaultwardenInvite(ok=False, status="error", detail=last_error or "failed to invite")
-

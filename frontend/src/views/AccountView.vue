@@ -21,7 +21,7 @@
           Change password
         </a>
         <button v-else class="pill mono" type="button" @click="doLogin">Login</button>
-        <a class="pill mono" href="/onboarding">Onboarding</a>
+        <a class="pill mono" :href="onboardingUrl">Onboarding</a>
       </div>
     </section>
 
@@ -386,7 +386,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, watch } from "vue";
+import { onMounted, reactive, ref, watch } from "vue";
 import { auth, authFetch, login } from "@/auth";
 
 const mailu = reactive({
@@ -452,6 +452,7 @@ const admin = reactive({
   error: "",
   acting: {},
 });
+const onboardingUrl = ref("/onboarding");
 
 const doLogin = () => login("/account");
 
@@ -482,6 +483,7 @@ watch(
       vaultwarden.status = "login required";
       wger.status = "login required";
       firefly.status = "login required";
+      onboardingUrl.value = "/onboarding";
       admin.enabled = false;
       admin.requests = [];
       return;
@@ -531,6 +533,7 @@ async function refreshOverview() {
     jellyfin.username = data.jellyfin?.username || auth.username;
     jellyfin.syncStatus = data.jellyfin?.sync_status || "";
     jellyfin.syncDetail = data.jellyfin?.sync_detail || "";
+    onboardingUrl.value = data.onboarding_url || "/onboarding";
   } catch (err) {
     mailu.status = "unavailable";
     nextcloudMail.status = "unavailable";
@@ -540,6 +543,7 @@ async function refreshOverview() {
     jellyfin.status = "unavailable";
     jellyfin.syncStatus = "";
     jellyfin.syncDetail = "";
+    onboardingUrl.value = "/onboarding";
     const message = err?.message ? `Failed to load account status (${err.message})` : "Failed to load account status.";
     mailu.error = message;
     nextcloudMail.error = message;
