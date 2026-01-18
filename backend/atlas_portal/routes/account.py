@@ -236,7 +236,7 @@ def register(app) -> None:
                 jellyfin_sync_detail = "unavailable"
 
         mailu_username = mailu_email or (f"{username}@{settings.MAILU_DOMAIN}" if username else "")
-        firefly_username = mailu_email or keycloak_email or username
+        firefly_username = mailu_username
         vaultwarden_username = vaultwarden_email or mailu_username
 
         if not mailu_app_password and mailu_status == "ready":
@@ -391,7 +391,7 @@ def register(app) -> None:
         except Exception:
             pass
 
-        email = mailu_email or keycloak_email or f"{username}@{settings.MAILU_DOMAIN}"
+        email = mailu_email or f"{username}@{settings.MAILU_DOMAIN}"
         password = random_password()
 
         try:
@@ -442,7 +442,7 @@ def register(app) -> None:
         except Exception:
             pass
 
-        email = mailu_email or keycloak_email or f"{username}@{settings.MAILU_DOMAIN}"
+        email = mailu_email or f"{username}@{settings.MAILU_DOMAIN}"
         password = random_password(24)
 
         try:
