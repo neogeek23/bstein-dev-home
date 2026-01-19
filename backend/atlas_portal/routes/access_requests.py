@@ -13,6 +13,7 @@ from flask import jsonify, request, g
 
 import psycopg
 
+from .. import ariadne_client
 from ..db import connect, configured
 from ..keycloak import admin_client, require_auth
 from ..mailer import MailerError, access_request_verification_body, send_text_email
@@ -541,7 +542,7 @@ def register(app) -> None:
                 if not row:
                     return jsonify({"error": "not found"}), 404
                 current_status = _normalize_status(row.get("status") or "")
-                if current_status == "accounts_building":
+                if current_status == "accounts_building" and not ariadne_client.enabled():
                     try:
                         provision_access_request(code)
                     except Exception:

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
-from flask import jsonify, g
+from flask import jsonify, g, request
 
+from .. import ariadne_client
 from ..db import connect, configured
 from ..keycloak import require_auth, require_portal_admin
 from ..provisioning import provision_access_request
@@ -18,6 +20,8 @@ def register(app) -> None:
             return resp
         if not configured():
             return jsonify({"error": "server not configured"}), 503
+        if ariadne_client.enabled():
+            return ariadne_client.proxy("GET", "/api/admin/access/requests")
 
         try:
             with connect() as conn:
@@ -55,18 +59,34 @@ def register(app) -> None:
             return resp
         if not configured():
             return jsonify({"error": "server not configured"}), 503
+        payload = request.get_json(silent=True) or {}
+        if ariadne_client.enabled():
+            return ariadne_client.proxy(
+                "POST",
+                f"/api/admin/access/requests/{quote(username, safe='')}/approve",
+                payload=payload,
+            )
 
         decided_by = getattr(g, "keycloak_username", "") or ""
+        flags_raw = payload.get("flags") if isinstance(payload, dict) else None
+        flags = [f for f in flags_raw if isinstance(f, str)] if isinstance(flags_raw, list) else []
+        note = payload.get("note") if isinstance(payload, dict) else None
+        note = str(note).strip() if isinstance(note, str) else None
         try:
             with connect() as conn:
                 row = conn.execute(
                     """
                     UPDATE access_requests
-                    SET status = 'accounts_building', decided_at = NOW(), decided_by = %s
+                    SET status = 'accounts_building',
+                        decided_at = NOW(),
+                        decided_by = %s,
+                        approval_flags = %s,
+                        approval_note = %s
                     WHERE username = %s AND status = 'pending'
+                      AND email_verified_at IS NOT NULL
                     RETURNING request_code
                     """,
-                    (decided_by or None, username),
+                    (decided_by or None, flags or None, note, username),
                 ).fetchone()
         except Exception:
             return jsonify({"error": "failed to approve request"}), 502
@@ -90,18 +110,30 @@ def register(app) -> None:
             return resp
         if not configured():
             return jsonify({"error": "server not configured"}), 503
+        payload = request.get_json(silent=True) or {}
+        if ariadne_client.enabled():
+            return ariadne_client.proxy(
+                "POST",
+                f"/api/admin/access/requests/{quote(username, safe='')}/deny",
+                payload=payload,
+            )
 
         decided_by = getattr(g, "keycloak_username", "") or ""
+        note = payload.get("note") if isinstance(payload, dict) else None
+        note = str(note).strip() if isinstance(note, str) else None
         try:
             with connect() as conn:
                 row = conn.execute(
                     """
                     UPDATE access_requests
-                    SET status = 'denied', decided_at = NOW(), decided_by = %s
+                    SET status = 'denied',
+                        decided_at = NOW(),
+                        decided_by = %s,
+                        denial_note = %s
                     WHERE username = %s AND status = 'pending'
                     RETURNING request_code
                     """,
-                    (decided_by or None, username),
+                    (decided_by or None, note, username),
                 ).fetchone()
         except Exception:
             return jsonify({"error": "failed to deny request"}), 502

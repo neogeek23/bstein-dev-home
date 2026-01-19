@@ -9,6 +9,7 @@ import httpx
 from flask import jsonify, g, request
 
 from .. import settings
+from .. import ariadne_client
 from ..db import connect
 from ..keycloak import admin_client, require_auth, require_account_access
 from ..nextcloud_mail_sync import trigger as trigger_nextcloud_mail_sync
@@ -343,6 +344,8 @@ def register(app) -> None:
         ok, resp = require_account_access()
         if not ok:
             return resp
+        if ariadne_client.enabled():
+            return ariadne_client.proxy("POST", "/api/account/mailu/rotate")
         if not admin_client().ready():
             return jsonify({"error": "server not configured"}), 503
 
@@ -394,6 +397,8 @@ def register(app) -> None:
         ok, resp = require_account_access()
         if not ok:
             return resp
+        if ariadne_client.enabled():
+            return ariadne_client.proxy("POST", "/api/account/wger/reset")
         if not admin_client().ready():
             return jsonify({"error": "server not configured"}), 503
 
@@ -445,6 +450,8 @@ def register(app) -> None:
         ok, resp = require_account_access()
         if not ok:
             return resp
+        if ariadne_client.enabled():
+            return ariadne_client.proxy("POST", "/api/account/firefly/reset")
         if not admin_client().ready():
             return jsonify({"error": "server not configured"}), 503
 
@@ -496,6 +503,9 @@ def register(app) -> None:
         ok, resp = require_account_access()
         if not ok:
             return resp
+        if ariadne_client.enabled():
+            payload = request.get_json(silent=True) or {}
+            return ariadne_client.proxy("POST", "/api/account/nextcloud/mail/sync", payload=payload)
         if not admin_client().ready():
             return jsonify({"error": "server not configured"}), 503
 
