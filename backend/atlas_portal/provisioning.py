@@ -245,7 +245,7 @@ def provision_access_request(request_code: str) -> ProvisionResult:
                     if isinstance(actions, list) and "CONFIGURE_TOTP" in actions:
                         # Backfill earlier accounts created when we forced MFA enrollment.
                         new_actions = [a for a in actions if a != "CONFIGURE_TOTP"]
-                        admin_client().update_user(user_id, {"requiredActions": new_actions})
+                        admin_client().update_user_safe(user_id, {"requiredActions": new_actions})
                     mailu_from_attr: str | None = None
                     if isinstance(attrs, dict):
                         raw_mailu = attrs.get(MAILU_EMAIL_ATTR)

@@ -177,7 +177,7 @@ def _auto_completed_keycloak_steps(conn, request_code: str, username: str) -> se
         # remove it if present.
         if "CONFIGURE_TOTP" in required_actions:
             try:
-                admin_client().update_user(
+                admin_client().update_user_safe(
                     user_id,
                     {"requiredActions": [a for a in actions_list if a != "CONFIGURE_TOTP"]},
                 )
@@ -824,7 +824,7 @@ def register(app) -> None:
                     actions_list = [a for a in actions if isinstance(a, str)]
                 if "UPDATE_PASSWORD" not in actions_list:
                     actions_list.append("UPDATE_PASSWORD")
-                    admin_client().update_user(user_id, {"requiredActions": actions_list})
+                    admin_client().update_user_safe(user_id, {"requiredActions": actions_list})
 
                 conn.execute(
                     """
