@@ -84,6 +84,15 @@ def _verify_url(request_code: str, token: str) -> str:
     return f"{base}/request-access?code={quote(request_code)}&verify={quote(token)}"
 
 
+def _send_verification_email(*, request_code: str, email: str, token: str) -> None:
+    verify_url = _verify_url(request_code, token)
+    send_text_email(
+        to_addr=email,
+        subject="Atlas: confirm your email",
+        body=access_request_verification_body(request_code=request_code, verify_url=verify_url),
+    )
+
+
 ONBOARDING_STEPS: tuple[str, ...] = (
     "vaultwarden_master_password",
     "keycloak_password_rotated",
@@ -461,13 +470,8 @@ def register(app) -> None:
                         ),
                     )
 
-                    verify_url = _verify_url(request_code, token)
                     try:
-                        send_text_email(
-                            to_addr=email,
-                            subject="Atlas: confirm your email",
-                            body=access_request_verification_body(request_code=request_code, verify_url=verify_url),
-                        )
+                        _send_verification_email(request_code=request_code, email=email, token=token)
                     except MailerError:
                         return (
                             jsonify({"error": "failed to send verification email", "request_code": request_code}),
@@ -514,13 +518,8 @@ def register(app) -> None:
                         raise
                     return jsonify({"ok": True, "request_code": existing["request_code"], "status": existing["status"]})
 
-                verify_url = _verify_url(request_code, token)
                 try:
-                    send_text_email(
-                        to_addr=email,
-                        subject="Atlas: confirm your email",
-                        body=access_request_verification_body(request_code=request_code, verify_url=verify_url),
-                    )
+                    _send_verification_email(request_code=request_code, email=email, token=token)
                 except MailerError:
                     return jsonify({"error": "failed to send verification email", "request_code": request_code}), 502
         except Exception:
@@ -607,6 +606,76 @@ def register(app) -> None:
                 return jsonify({"ok": True, "status": "pending"})
         except Exception:
             return jsonify({"error": "failed to verify"}), 502
+
+    @app.route("/api/access/request/resend", methods=["POST"])
+    def request_access_resend() -> Any:
+        if not settings.ACCESS_REQUEST_ENABLED:
+            return jsonify({"error": "request access disabled"}), 503
+        if not configured():
+            return jsonify({"error": "server not configured"}), 503
+
+        ip = _client_ip()
+        if not rate_limit_allow(
+            ip,
+            key="access_request_resend",
+            limit=30,
+            window_sec=60,
+        ):
+            return jsonify({"error": "rate limited"}), 429
+
+        payload = request.get_json(silent=True) or {}
+        code = (payload.get("request_code") or payload.get("code") or "").strip()
+        if not code:
+            return jsonify({"error": "request_code is required"}), 400
+
+        if not rate_limit_allow(
+            f"{ip}:{code}",
+            key="access_request_resend_code",
+            limit=10,
+            window_sec=300,
+        ):
+            return jsonify({"error": "rate limited"}), 429
+
+        try:
+            with connect() as conn:
+                row = conn.execute(
+                    """
+                    SELECT status, contact_email
+                    FROM access_requests
+                    WHERE request_code = %s
+                    """,
+                    (code,),
+                ).fetchone()
+                if not row:
+                    return jsonify({"error": "not found"}), 404
+
+                status = _normalize_status(row.get("status") or "")
+                if status != EMAIL_VERIFY_PENDING_STATUS:
+                    return jsonify({"ok": True, "status": status})
+
+                email = str(row.get("contact_email") or "").strip()
+                if not email:
+                    return jsonify({"error": "missing email"}), 409
+
+                token = secrets.token_urlsafe(24)
+                token_hash = _hash_verification_token(token)
+                conn.execute(
+                    """
+                    UPDATE access_requests
+                    SET email_verification_token_hash = %s,
+                        email_verification_sent_at = NOW()
+                    WHERE request_code = %s AND status = %s
+                    """,
+                    (token_hash, code, EMAIL_VERIFY_PENDING_STATUS),
+                )
+
+                try:
+                    _send_verification_email(request_code=code, email=email, token=token)
+                except MailerError:
+                    return jsonify({"error": "failed to send verification email", "request_code": code}), 502
+            return jsonify({"ok": True, "status": EMAIL_VERIFY_PENDING_STATUS})
+        except Exception:
+            return jsonify({"error": "failed to resend verification"}), 502
 
     @app.route("/api/access/request/status", methods=["POST"])
     def request_access_status() -> Any:

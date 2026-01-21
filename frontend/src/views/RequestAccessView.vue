@@ -148,6 +148,13 @@
           Verifying email…
         </div>
 
+        <div v-if="status === 'pending_email_verification'" class="actions" style="margin-top: 10px;">
+          <button class="pill mono" type="button" :disabled="resending" @click="resendVerification">
+            {{ resending ? "Resending..." : "Resend verification email" }}
+          </button>
+          <span v-if="resendMessage" class="hint mono">{{ resendMessage }}</span>
+        </div>
+
         <div v-if="tasks.length" class="task-box">
           <div class="module-head" style="margin-bottom: 10px;">
             <h2>Automation</h2>
@@ -248,6 +255,8 @@ const status = ref("");
 const onboardingUrl = ref("");
 const tasks = ref([]);
 const blocked = ref(false);
+const resending = ref(false);
+const resendMessage = ref("");
 
 function taskPillClass(status) {
   const key = (status || "").trim();
@@ -477,6 +486,29 @@ async function verifyFromLink(code, token) {
     status.value = data.status || status.value;
   } finally {
     verifying.value = false;
+  }
+}
+
+async function resendVerification() {
+  if (resending.value) return;
+  const code = statusForm.request_code.trim();
+  if (!code) return;
+  resending.value = true;
+  resendMessage.value = "";
+  try {
+    const resp = await fetch("/api/access/request/resend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ request_code: code }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+    resendMessage.value = "Verification email sent.";
+  } catch (err) {
+    resendMessage.value = err?.message || "Failed to resend verification email.";
+  } finally {
+    resending.value = false;
   }
 }
 
