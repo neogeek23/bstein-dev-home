@@ -5,7 +5,7 @@
         <p class="eyebrow">Atlas</p>
         <h1>Request Access</h1>
         <p class="lede">
-          Request access and an admin can approve your account.
+          Request access to Atlas. Approved accounts are provisioned from this form only.
         </p>
       </div>
     </section>
@@ -20,11 +20,12 @@
 
       <p class="muted">
         Requests require a verified external email so Keycloak can support account recovery. After verification, an admin can approve your account.
+        Your lab username becomes your Atlas identity (including your @{{ mailDomain }} mailbox).
       </p>
 
       <form class="form" @submit.prevent="submit" v-if="!submitted">
         <label class="field">
-          <span class="label mono">Desired Username</span>
+          <span class="label mono">Lab Name (username)</span>
           <input
             v-model="form.username"
             class="input mono"
@@ -34,6 +35,10 @@
             :disabled="submitting"
             required
           />
+          <div v-if="availability.label" class="availability">
+            <span class="pill mono" :class="availability.pillClass">{{ availability.label }}</span>
+            <span v-if="availability.detail" class="hint mono">{{ availability.detail }}</span>
+          </div>
         </label>
 
         <label class="field">
@@ -62,7 +67,7 @@
         </label>
 
         <div class="actions">
-          <button class="primary" type="submit" :disabled="submitting || !form.username.trim()">
+          <button class="primary" type="submit" :disabled="submitting || !form.username.trim() || availability.blockSubmit">
             {{ submitting ? "Submitting..." : "Submit request" }}
           </button>
           <span class="hint mono">Requests are rate-limited.</span>
@@ -153,7 +158,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from "vue";
+import { onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 const route = useRoute();
@@ -193,6 +198,15 @@ const requestCode = ref("");
 const copied = ref(false);
 const verifying = ref(false);
 const mailDomain = import.meta.env?.VITE_MAILU_DOMAIN || "bstein.dev";
+const availability = reactive({
+  label: "",
+  detail: "",
+  pillClass: "",
+  checking: false,
+  blockSubmit: false,
+});
+let availabilityTimer = 0;
+let availabilityToken = 0;
 
 const statusForm = reactive({
   request_code: "",
@@ -209,6 +223,92 @@ function taskPillClass(status) {
   if (key === "error") return "pill-bad";
   if (key === "pending") return "pill-warn";
   return "pill-warn";
+}
+
+function resetAvailability() {
+  availability.label = "";
+  availability.detail = "";
+  availability.pillClass = "";
+  availability.blockSubmit = false;
+}
+
+function setAvailability(state, detail = "") {
+  availability.detail = detail;
+  availability.blockSubmit = false;
+  if (state === "checking") {
+    availability.label = "checking";
+    availability.pillClass = "pill-warn";
+    return;
+  }
+  if (state === "available") {
+    availability.label = "available";
+    availability.pillClass = "pill-ok";
+    return;
+  }
+  if (state === "invalid") {
+    availability.label = "invalid";
+    availability.pillClass = "pill-bad";
+    availability.blockSubmit = true;
+    return;
+  }
+  if (state === "requested") {
+    availability.label = "requested";
+    availability.pillClass = "pill-warn";
+    availability.blockSubmit = true;
+    return;
+  }
+  if (state === "exists") {
+    availability.label = "taken";
+    availability.pillClass = "pill-bad";
+    availability.blockSubmit = true;
+    return;
+  }
+  if (state === "error") {
+    availability.label = "error";
+    availability.pillClass = "pill-warn";
+    return;
+  }
+  resetAvailability();
+}
+
+async function checkAvailability(name) {
+  const token = (availabilityToken += 1);
+  setAvailability("checking");
+  availability.checking = true;
+  try {
+    const resp = await fetch(`/api/access/request/availability?username=${encodeURIComponent(name)}`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (token !== availabilityToken) return;
+    if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
+    if (data.available) {
+      setAvailability("available", "Username is available.");
+      return;
+    }
+    const reason = data.reason || "";
+    const status = data.status || "";
+    if (reason === "invalid") {
+      setAvailability("invalid", data.detail || "Use 3-32 characters (letters, numbers, . _ -).");
+      return;
+    }
+    if (reason === "exists") {
+      setAvailability("exists", "Already in use. Choose another name.");
+      return;
+    }
+    if (reason === "requested") {
+      const label = status ? `Existing request: ${statusLabel(status)}` : "Request already exists.";
+      setAvailability("requested", label);
+      return;
+    }
+    setAvailability("error", "Unable to confirm availability.");
+  } catch (err) {
+    if (token !== availabilityToken) return;
+    setAvailability("error", err.message || "Availability check failed.");
+  } finally {
+    if (token === availabilityToken) availability.checking = false;
+  }
 }
 
 async function submit() {
@@ -238,6 +338,33 @@ async function submit() {
     submitting.value = false;
   }
 }
+
+watch(
+  () => form.username,
+  (value) => {
+    const trimmed = value.trim();
+    if (availabilityTimer) {
+      window.clearTimeout(availabilityTimer);
+      availabilityTimer = 0;
+    }
+    availabilityToken += 1;
+    if (!trimmed) {
+      resetAvailability();
+      return;
+    }
+    if (trimmed.length < 3 || trimmed.length > 32) {
+      setAvailability("invalid", "Use 3-32 characters (letters, numbers, . _ -).");
+      return;
+    }
+    if (!/^[a-zA-Z0-9._-]+$/.test(trimmed)) {
+      setAvailability("invalid", "Use letters, numbers, and . _ - only.");
+      return;
+    }
+    availabilityTimer = window.setTimeout(() => {
+      checkAvailability(trimmed);
+    }, 350);
+  },
+);
 
 async function copyRequestCode() {
   if (!requestCode.value) return;
@@ -407,6 +534,12 @@ h1 {
 .field {
   display: grid;
   gap: 6px;
+}
+
+.availability {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .label {

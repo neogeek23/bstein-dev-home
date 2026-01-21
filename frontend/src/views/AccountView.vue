@@ -356,12 +356,36 @@
             <span>User</span>
             <span>Email</span>
             <span>Note</span>
+            <span>Flags</span>
+            <span>Decision note</span>
             <span></span>
           </div>
           <div v-for="req in admin.requests" :key="req.username" class="req-row">
             <div class="mono">{{ req.username }}</div>
             <div class="mono">{{ req.email }}</div>
             <div class="note">{{ req.note }}</div>
+            <div class="req-flags">
+              <div v-if="admin.flagsLoading" class="muted">loading flags...</div>
+              <label v-for="flag in admin.flags" :key="flag" class="flag-pill">
+                <input
+                  type="checkbox"
+                  :checked="hasFlag(req.username, flag)"
+                  :disabled="admin.acting[req.username]"
+                  @change="toggleFlag(req.username, flag, $event)"
+                />
+                <span class="mono">{{ flag }}</span>
+              </label>
+              <div v-if="!admin.flagsLoading && !admin.flags.length" class="muted">no flags</div>
+            </div>
+            <div class="req-note">
+              <input
+                v-model="admin.notes[req.username]"
+                class="input mono"
+                type="text"
+                placeholder="Optional note"
+                :disabled="admin.acting[req.username]"
+              />
+            </div>
             <div class="req-actions">
               <button class="primary" type="button" :disabled="admin.acting[req.username]" @click="approve(req.username)">
                 approve
@@ -451,17 +475,23 @@ const admin = reactive({
   requests: [],
   error: "",
   acting: {},
+  flags: [],
+  flagsLoading: false,
+  notes: {},
+  selectedFlags: {},
 });
 const onboardingUrl = ref("/onboarding");
 
 const doLogin = () => login("/account");
 
 const copied = reactive({});
+const isPortalAdmin = () => Array.isArray(auth.groups) && auth.groups.includes("admin");
 
 onMounted(() => {
   if (auth.ready && auth.authenticated) {
     refreshOverview();
     refreshAdminRequests();
+    refreshAdminFlags();
   } else {
     mailu.status = "login required";
     nextcloudMail.status = "login required";
@@ -486,10 +516,12 @@ watch(
       onboardingUrl.value = "/onboarding";
       admin.enabled = false;
       admin.requests = [];
+      admin.flags = [];
       return;
     }
     refreshOverview();
     refreshAdminRequests();
+    refreshAdminFlags();
   },
   { immediate: false },
 );
@@ -519,15 +551,15 @@ async function refreshOverview() {
     nextcloudMail.accountCount = data.nextcloud_mail?.account_count || "";
     nextcloudMail.syncedAt = data.nextcloud_mail?.synced_at || "";
     wger.status = data.wger?.status || "unknown";
-    wger.username = data.wger?.username || auth.username;
+    wger.username = data.wger?.username || mailu.username || auth.username;
     wger.password = data.wger?.password || "";
     wger.passwordUpdatedAt = data.wger?.password_updated_at || "";
     firefly.status = data.firefly?.status || "unknown";
-    firefly.username = data.firefly?.username || auth.email || auth.username;
+    firefly.username = data.firefly?.username || mailu.username || auth.username;
     firefly.password = data.firefly?.password || "";
     firefly.passwordUpdatedAt = data.firefly?.password_updated_at || "";
     vaultwarden.status = data.vaultwarden?.status || "unknown";
-    vaultwarden.username = data.vaultwarden?.username || auth.email || auth.username;
+    vaultwarden.username = data.vaultwarden?.username || mailu.username || auth.username;
     vaultwarden.syncedAt = data.vaultwarden?.synced_at || "";
     jellyfin.status = data.jellyfin?.status || "ready";
     jellyfin.username = data.jellyfin?.username || auth.username;
@@ -555,6 +587,11 @@ async function refreshOverview() {
 }
 
 async function refreshAdminRequests() {
+  if (!isPortalAdmin()) {
+    admin.enabled = false;
+    admin.requests = [];
+    return;
+  }
   admin.error = "";
   admin.loading = true;
   try {
@@ -571,6 +608,11 @@ async function refreshAdminRequests() {
     const data = await resp.json();
     admin.enabled = true;
     admin.requests = Array.isArray(data.requests) ? data.requests : [];
+    for (const req of admin.requests) {
+      if (!req?.username) continue;
+      if (!(req.username in admin.notes)) admin.notes[req.username] = "";
+      if (!(req.username in admin.selectedFlags)) admin.selectedFlags[req.username] = [];
+    }
   } catch (err) {
     admin.enabled = false;
     admin.requests = [];
@@ -578,6 +620,45 @@ async function refreshAdminRequests() {
   } finally {
     admin.loading = false;
   }
+}
+
+async function refreshAdminFlags() {
+  if (!isPortalAdmin()) {
+    admin.flags = [];
+    admin.flagsLoading = false;
+    return;
+  }
+  admin.flagsLoading = true;
+  try {
+    const resp = await authFetch("/api/admin/access/flags", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (resp.status === 403) {
+      admin.flags = [];
+      return;
+    }
+    if (!resp.ok) throw new Error(`status ${resp.status}`);
+    const data = await resp.json();
+    admin.flags = Array.isArray(data.flags) ? data.flags : [];
+  } catch (err) {
+    admin.flags = [];
+    admin.error = admin.error || err.message || "Failed to load access flags.";
+  } finally {
+    admin.flagsLoading = false;
+  }
+}
+
+function hasFlag(username, flag) {
+  const selected = admin.selectedFlags[username];
+  return Array.isArray(selected) && selected.includes(flag);
+}
+
+function toggleFlag(username, flag, event) {
+  const checked = Boolean(event?.target?.checked);
+  const selected = Array.isArray(admin.selectedFlags[username]) ? [...admin.selectedFlags[username]] : [];
+  const next = checked ? Array.from(new Set([...selected, flag])) : selected.filter((item) => item !== flag);
+  admin.selectedFlags[username] = next;
 }
 
 async function rotateMailu() {
@@ -688,7 +769,16 @@ async function approve(username) {
   admin.error = "";
   admin.acting[username] = true;
   try {
-    const resp = await authFetch(`/api/admin/access/requests/${encodeURIComponent(username)}/approve`, { method: "POST" });
+    const flags = Array.isArray(admin.selectedFlags[username]) ? admin.selectedFlags[username] : [];
+    const note = (admin.notes[username] || "").trim();
+    const payload = {};
+    if (flags.length) payload.flags = flags;
+    if (note) payload.note = note;
+    const resp = await authFetch(`/api/admin/access/requests/${encodeURIComponent(username)}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
     if (!resp.ok) {
       const data = await resp.json().catch(() => ({}));
       throw new Error(data.error || `status ${resp.status}`);
@@ -705,7 +795,13 @@ async function deny(username) {
   admin.error = "";
   admin.acting[username] = true;
   try {
-    const resp = await authFetch(`/api/admin/access/requests/${encodeURIComponent(username)}/deny`, { method: "POST" });
+    const note = (admin.notes[username] || "").trim();
+    const payload = note ? { note } : {};
+    const resp = await authFetch(`/api/admin/access/requests/${encodeURIComponent(username)}/deny`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
     if (!resp.ok) {
       const data = await resp.json().catch(() => ({}));
       throw new Error(data.error || `status ${resp.status}`);
@@ -973,7 +1069,7 @@ button.primary {
 
 .req-head {
   display: grid;
-  grid-template-columns: 160px 220px 1fr 140px;
+  grid-template-columns: 140px 220px 1fr 220px 200px 140px;
   gap: 12px;
   color: var(--text-muted);
   font-size: 12px;
@@ -983,7 +1079,7 @@ button.primary {
 
 .req-row {
   display: grid;
-  grid-template-columns: 160px 220px 1fr 140px;
+  grid-template-columns: 140px 220px 1fr 220px 200px 140px;
   gap: 12px;
   align-items: center;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1003,6 +1099,37 @@ button.primary {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.req-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.flag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.2);
+  font-size: 12px;
+}
+
+.flag-pill input {
+  width: 14px;
+  height: 14px;
+}
+
+.req-note .input {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text-primary);
+  padding: 8px 10px;
 }
 
 @media (max-width: 900px) {

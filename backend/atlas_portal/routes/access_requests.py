@@ -30,6 +30,16 @@ def _extract_request_payload() -> tuple[str, str, str]:
     return username, email, note
 
 
+def _validate_username(username: str) -> str | None:
+    if not username:
+        return "username is required"
+    if len(username) < 3 or len(username) > 32:
+        return "username must be 3-32 characters"
+    if not re.fullmatch(r"[a-zA-Z0-9._-]+", username):
+        return "username contains invalid characters"
+    return None
+
+
 def _random_request_code(username: str) -> str:
     suffix = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(10))
     return f"{username}~{suffix}"
@@ -59,23 +69,36 @@ def _verify_url(request_code: str, token: str) -> str:
 
 ONBOARDING_STEPS: tuple[str, ...] = (
     "vaultwarden_master_password",
+    "keycloak_password_rotated",
+    "element_recovery_key",
+    "element_recovery_key_stored",
+    "firefly_login",
+    "health_data_notice",
+    "wger_login",
     "vaultwarden_browser_extension",
     "vaultwarden_desktop_app",
     "vaultwarden_mobile_app",
-    "health_data_notice",
-    "wger_login",
-    "actual_login",
-    "firefly_login",
-    "keycloak_password_rotated",
-    "keycloak_mfa_optional",
-    "element_recovery_key",
-    "element_recovery_key_stored",
     "elementx_setup",
     "jellyfin_login",
     "mail_client_setup",
+    "actual_login",
+    "outline_login",
+    "planka_login",
+    "keycloak_mfa_optional",
 )
 
-ONBOARDING_OPTIONAL_STEPS: set[str] = {"keycloak_mfa_optional"}
+ONBOARDING_OPTIONAL_STEPS: set[str] = {
+    "vaultwarden_browser_extension",
+    "vaultwarden_desktop_app",
+    "vaultwarden_mobile_app",
+    "elementx_setup",
+    "jellyfin_login",
+    "mail_client_setup",
+    "actual_login",
+    "outline_login",
+    "planka_login",
+    "keycloak_mfa_optional",
+}
 ONBOARDING_REQUIRED_STEPS: tuple[str, ...] = tuple(
     step for step in ONBOARDING_STEPS if step not in ONBOARDING_OPTIONAL_STEPS
 )
@@ -289,6 +312,48 @@ def _onboarding_payload(conn, request_code: str, username: str) -> dict[str, Any
 
 
 def register(app) -> None:
+    @app.route("/api/access/request/availability", methods=["GET"])
+    def request_access_availability() -> Any:
+        if not settings.ACCESS_REQUEST_ENABLED:
+            return jsonify({"error": "request access disabled"}), 503
+        if not configured():
+            return jsonify({"error": "server not configured"}), 503
+
+        username = (request.args.get("username") or "").strip()
+        error = _validate_username(username)
+        if error:
+            return jsonify({"available": False, "reason": "invalid", "detail": error})
+
+        if admin_client().ready() and admin_client().find_user(username):
+            return jsonify({"available": False, "reason": "exists", "detail": "username already exists"})
+
+        try:
+            with connect() as conn:
+                existing = conn.execute(
+                    """
+                    SELECT status
+                    FROM access_requests
+                    WHERE username = %s
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (username,),
+                ).fetchone()
+        except Exception:
+            return jsonify({"error": "failed to check availability"}), 502
+
+        if existing:
+            status = str(existing.get("status") or "")
+            return jsonify(
+                {
+                    "available": False,
+                    "reason": "requested",
+                    "status": _normalize_status(status),
+                }
+            )
+
+        return jsonify({"available": True})
+
     @app.route("/api/access/request", methods=["POST"])
     def request_access() -> Any:
         if not settings.ACCESS_REQUEST_ENABLED:
@@ -310,13 +375,9 @@ def register(app) -> None:
         ):
             return jsonify({"error": "rate limited"}), 429
 
-        if not username:
-            return jsonify({"error": "username is required"}), 400
-
-        if len(username) < 3 or len(username) > 32:
-            return jsonify({"error": "username must be 3-32 characters"}), 400
-        if not re.fullmatch(r"[a-zA-Z0-9._-]+", username):
-            return jsonify({"error": "username contains invalid characters"}), 400
+        username_error = _validate_username(username)
+        if username_error:
+            return jsonify({"error": username_error}), 400
         if not email:
             return jsonify({"error": "email is required"}), 400
         if "@" not in email:
