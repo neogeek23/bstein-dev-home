@@ -354,6 +354,8 @@
         <div v-else class="requests">
           <div v-for="req in admin.requests" :key="req.username" class="req-row">
             <div class="req-summary">
+              <div class="req-label mono">Name</div>
+              <div class="mono">{{ formatName(req) }}</div>
               <div class="req-label mono">User</div>
               <div class="mono">{{ req.username }}</div>
               <div class="req-label mono">Email</div>
@@ -656,6 +658,18 @@ async function refreshAdminFlags() {
 function hasFlag(username, flag) {
   const selected = admin.selectedFlags[username];
   return Array.isArray(selected) && selected.includes(flag);
+}
+
+function formatName(req) {
+  if (!req) return "unknown";
+  const parts = [];
+  if (req.first_name && String(req.first_name).trim()) {
+    parts.push(String(req.first_name).trim());
+  }
+  if (req.last_name && String(req.last_name).trim()) {
+    parts.push(String(req.last_name).trim());
+  }
+  return parts.length ? parts.join(" ") : "unknown";
 }
 
 function toggleFlag(username, flag, event) {

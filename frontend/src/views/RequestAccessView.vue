@@ -42,6 +42,32 @@
         </label>
 
         <label class="field">
+          <span class="label mono">Last name</span>
+          <input
+            v-model="form.last_name"
+            class="input"
+            type="text"
+            autocomplete="family-name"
+            placeholder="e.g. Stein"
+            :disabled="submitting"
+            required
+          />
+          <span class="hint mono">Required for account provisioning.</span>
+        </label>
+
+        <label class="field">
+          <span class="label mono">First name (optional)</span>
+          <input
+            v-model="form.first_name"
+            class="input"
+            type="text"
+            autocomplete="given-name"
+            placeholder="e.g. Brad"
+            :disabled="submitting"
+          />
+        </label>
+
+        <label class="field">
           <span class="label mono">Email</span>
           <input
             v-model="form.email"
@@ -67,7 +93,11 @@
         </label>
 
         <div class="actions">
-          <button class="primary" type="submit" :disabled="submitting || !form.username.trim() || availability.blockSubmit">
+          <button
+            class="primary"
+            type="submit"
+            :disabled="submitting || !form.username.trim() || !form.last_name.trim() || availability.blockSubmit"
+          >
             {{ submitting ? "Submitting..." : "Submit request" }}
           </button>
           <span class="hint mono">Requests are rate-limited.</span>
@@ -187,6 +217,8 @@ function statusPillClass(value) {
 
 const form = reactive({
   username: "",
+  first_name: "",
+  last_name: "",
   email: "",
   note: "",
 });
@@ -322,6 +354,8 @@ async function submit() {
       cache: "no-store",
       body: JSON.stringify({
         username: form.username.trim(),
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
         email: form.email.trim(),
         note: form.note.trim(),
       }),

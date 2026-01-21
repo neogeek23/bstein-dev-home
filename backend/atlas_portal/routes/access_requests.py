@@ -22,12 +22,29 @@ from ..provisioning import provision_access_request, provision_tasks_complete
 from .. import settings
 
 
-def _extract_request_payload() -> tuple[str, str, str]:
+def _extract_request_payload() -> tuple[str, str, str, str, str]:
     payload = request.get_json(silent=True) or {}
     username = (payload.get("username") or "").strip()
     email = (payload.get("email") or "").strip()
     note = (payload.get("note") or "").strip()
-    return username, email, note
+    first_name = (payload.get("first_name") or "").strip()
+    last_name = (payload.get("last_name") or "").strip()
+    return username, email, note, first_name, last_name
+
+
+def _normalize_name(value: str) -> str:
+    return " ".join(value.strip().split())
+
+
+def _validate_name(value: str, *, label: str, required: bool) -> str | None:
+    cleaned = _normalize_name(value)
+    if not cleaned:
+        return f"{label} is required" if required else None
+    if len(cleaned) > 80:
+        return f"{label} must be 1-80 characters"
+    if any(ch in "\r\n\t" for ch in cleaned):
+        return f"{label} contains invalid whitespace"
+    return None
 
 
 def _validate_username(username: str) -> str | None:
@@ -362,7 +379,9 @@ def register(app) -> None:
             return jsonify({"error": "server not configured"}), 503
 
         ip = _client_ip()
-        username, email, note = _extract_request_payload()
+        username, email, note, first_name, last_name = _extract_request_payload()
+        first_name = _normalize_name(first_name)
+        last_name = _normalize_name(last_name)
 
         rate_key = ip
         if username:
@@ -378,6 +397,12 @@ def register(app) -> None:
         username_error = _validate_username(username)
         if username_error:
             return jsonify({"error": username_error}), 400
+        name_error = _validate_name(first_name, label="first name", required=False)
+        if name_error:
+            return jsonify({"error": name_error}), 400
+        name_error = _validate_name(last_name, label="last name", required=True)
+        if name_error:
+            return jsonify({"error": name_error}), 400
         if not email:
             return jsonify({"error": "email is required"}), 400
         if "@" not in email:
@@ -418,12 +443,22 @@ def register(app) -> None:
                         UPDATE access_requests
                         SET contact_email = %s,
                             note = %s,
+                            first_name = %s,
+                            last_name = %s,
                             email_verification_token_hash = %s,
                             email_verification_sent_at = NOW(),
                             email_verified_at = NULL
                         WHERE request_code = %s AND status = %s
                         """,
-                        (email, note or None, token_hash, request_code, EMAIL_VERIFY_PENDING_STATUS),
+                        (
+                            email,
+                            note or None,
+                            first_name or None,
+                            last_name or None,
+                            token_hash,
+                            request_code,
+                            EMAIL_VERIFY_PENDING_STATUS,
+                        ),
                     )
 
                     verify_url = _verify_url(request_code, token)
@@ -447,12 +482,21 @@ def register(app) -> None:
                     conn.execute(
                         """
                         INSERT INTO access_requests
-                          (request_code, username, contact_email, note, status,
+                          (request_code, username, contact_email, note, first_name, last_name, status,
                            email_verification_token_hash, email_verification_sent_at)
                         VALUES
-                          (%s, %s, %s, %s, %s, %s, NOW())
+                          (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
                         """,
-                        (request_code, username, email, note or None, EMAIL_VERIFY_PENDING_STATUS, token_hash),
+                        (
+                            request_code,
+                            username,
+                            email,
+                            note or None,
+                            first_name or None,
+                            last_name or None,
+                            EMAIL_VERIFY_PENDING_STATUS,
+                            token_hash,
+                        ),
                     )
                 except psycopg.errors.UniqueViolation:
                     conn.rollback()
