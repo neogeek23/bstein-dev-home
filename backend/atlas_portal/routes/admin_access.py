@@ -5,9 +5,9 @@ from urllib.parse import quote
 
 from flask import jsonify, g, request
 
-from .. import ariadne_client
+from .. import ariadne_client, settings
 from ..db import connect, configured
-from ..keycloak import require_auth, require_portal_admin
+from ..keycloak import admin_client, require_auth, require_portal_admin
 from ..provisioning import provision_access_request
 
 
@@ -50,6 +50,24 @@ def register(app) -> None:
                 }
             )
         return jsonify({"requests": output})
+
+    @app.route("/api/admin/access/flags", methods=["GET"])
+    @require_auth
+    def admin_list_flags() -> Any:
+        ok, resp = require_portal_admin()
+        if not ok:
+            return resp
+        if ariadne_client.enabled():
+            return ariadne_client.proxy("GET", "/api/admin/access/flags")
+        if not admin_client().ready():
+            return jsonify({"error": "keycloak admin unavailable"}), 503
+        try:
+            groups = admin_client().list_group_names()
+        except Exception:
+            return jsonify({"error": "failed to list flags"}), 502
+        excluded = set(settings.PORTAL_ADMIN_GROUPS)
+        flags = sorted([name for name in groups if name not in excluded])
+        return jsonify({"flags": flags})
 
     @app.route("/api/admin/access/requests/<username>/approve", methods=["POST"])
     @require_auth

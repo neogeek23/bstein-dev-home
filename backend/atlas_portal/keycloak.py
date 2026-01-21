@@ -251,6 +251,31 @@ class KeycloakAdminClient:
                     return gid
         return None
 
+    def list_group_names(self) -> list[str]:
+        url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/groups"
+        with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
+            resp = client.get(url, headers=self._headers())
+            resp.raise_for_status()
+            items = resp.json()
+            if not isinstance(items, list):
+                return []
+
+        names: set[str] = set()
+
+        def walk(groups: list[Any]) -> None:
+            for group in groups:
+                if not isinstance(group, dict):
+                    continue
+                name = group.get("name")
+                if isinstance(name, str) and name:
+                    names.add(name)
+                sub = group.get("subGroups")
+                if isinstance(sub, list) and sub:
+                    walk(sub)
+
+        walk(items)
+        return sorted(names)
+
     def add_user_to_group(self, user_id: str, group_id: str) -> None:
         url = (
             f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}"
