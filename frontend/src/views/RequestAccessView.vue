@@ -148,6 +148,10 @@
           Verifying email…
         </div>
 
+        <div v-if="verifyMessage" class="hint mono" style="margin-top: 10px;">
+          {{ verifyMessage }}
+        </div>
+
         <div v-if="status === 'pending_email_verification'" class="actions" style="margin-top: 10px;">
           <button class="pill mono" type="button" :disabled="resending" @click="resendVerification">
             {{ resending ? "Resending..." : "Resend verification email" }}
@@ -257,6 +261,7 @@ const tasks = ref([]);
 const blocked = ref(false);
 const resending = ref(false);
 const resendMessage = ref("");
+const verifyMessage = ref("");
 
 function taskPillClass(status) {
   const key = (status || "").trim();
@@ -484,6 +489,7 @@ async function verifyFromLink(code, token) {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     status.value = data.status || status.value;
+    verifyMessage.value = "Email confirmed.";
   } finally {
     verifying.value = false;
   }
@@ -515,6 +521,8 @@ async function resendVerification() {
 onMounted(async () => {
   const code = typeof route.query.code === "string" ? route.query.code.trim() : "";
   const token = typeof route.query.verify === "string" ? route.query.verify.trim() : "";
+  const verified = typeof route.query.verified === "string" ? route.query.verified.trim() : "";
+  const verifyError = typeof route.query.verify_error === "string" ? route.query.verify_error.trim() : "";
   if (code) {
     requestCode.value = code;
     statusForm.request_code = code;
@@ -529,6 +537,12 @@ onMounted(async () => {
   }
   if (code) {
     await checkStatus();
+  }
+  if (verified) {
+    verifyMessage.value = "Email confirmed.";
+  }
+  if (verifyError) {
+    error.value = `Email verification failed: ${decodeURIComponent(verifyError)}`;
   }
 });
 </script>

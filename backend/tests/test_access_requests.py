@@ -179,3 +179,30 @@ class AccessRequestTests(TestCase):
         self.assertEqual(data.get("status"), "pending_email_verification")
         self.assertEqual(sent.get("request_code"), "alice~CODE123")
         self.assertEqual(sent.get("email"), "alice@example.com")
+
+    def test_verify_request_updates_status(self):
+        token = "tok-123"
+        rows = {
+            "SELECT status, email_verification_token_hash": {
+                "status": "pending_email_verification",
+                "email_verification_token_hash": ar._hash_verification_token(token),
+                "email_verification_sent_at": ar.datetime.now(ar.timezone.utc),
+            }
+        }
+        with dummy_connect(rows) as conn:
+            status = ar._verify_request(conn, "alice~CODE123", token)
+        self.assertEqual(status, "pending")
+
+    def test_verify_link_redirects(self):
+        token = "tok-123"
+        rows = {
+            "SELECT status, email_verification_token_hash": {
+                "status": "pending_email_verification",
+                "email_verification_token_hash": ar._hash_verification_token(token),
+                "email_verification_sent_at": ar.datetime.now(ar.timezone.utc),
+            }
+        }
+        with mock.patch.object(ar, "connect", lambda: dummy_connect(rows)):
+            resp = self.client.get(f"/api/access/request/verify-link?code=alice~CODE123&token={token}")
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("verified=1", resp.headers.get("Location", ""))
