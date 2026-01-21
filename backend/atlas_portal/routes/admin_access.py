@@ -27,7 +27,7 @@ def register(app) -> None:
             with connect() as conn:
                 rows = conn.execute(
                     """
-                    SELECT request_code, username, contact_email, note, status, created_at
+                    SELECT request_code, username, contact_email, first_name, last_name, note, status, created_at
                     FROM access_requests
                     WHERE status = 'pending'
                     ORDER BY created_at ASC
@@ -44,6 +44,8 @@ def register(app) -> None:
                     "id": row["request_code"],
                     "username": row["username"],
                     "email": row.get("contact_email") or "",
+                    "first_name": row.get("first_name") or "",
+                    "last_name": row.get("last_name") or "",
                     "request_code": row["request_code"],
                     "created_at": (row.get("created_at").isoformat() if row.get("created_at") else ""),
                     "note": row.get("note") or "",

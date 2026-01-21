@@ -30,6 +30,8 @@ def ensure_schema() -> None:
             CREATE TABLE IF NOT EXISTS access_requests (
               request_code TEXT PRIMARY KEY,
               username TEXT NOT NULL,
+              first_name TEXT,
+              last_name TEXT,
               contact_email TEXT,
               note TEXT,
               status TEXT NOT NULL,
@@ -52,6 +54,8 @@ def ensure_schema() -> None:
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS email_verification_sent_at TIMESTAMPTZ")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS welcome_email_sent_at TIMESTAMPTZ")
+        conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS first_name TEXT")
+        conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS last_name TEXT")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS approval_flags TEXT[]")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS approval_note TEXT")
         conn.execute("ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS denial_note TEXT")
