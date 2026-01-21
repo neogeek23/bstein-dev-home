@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any
 
 import httpx
 from flask import jsonify, request
 
 from . import settings
+
+logger = logging.getLogger(__name__)
 
 
 class AriadneError(Exception):
@@ -39,17 +43,38 @@ def request_raw(
     if not enabled():
         raise AriadneError("ariadne not configured", 503)
 
-    try:
-        with httpx.Client(timeout=settings.ARIADNE_TIMEOUT_SEC) as client:
-            return client.request(
-                method,
-                _url(path),
-                headers=_auth_headers(),
-                json=payload,
-                params=params,
+    url = _url(path)
+    attempts = max(1, settings.ARIADNE_RETRY_COUNT)
+    for attempt in range(1, attempts + 1):
+        try:
+            with httpx.Client(timeout=settings.ARIADNE_TIMEOUT_SEC) as client:
+                resp = client.request(
+                    method,
+                    url,
+                    headers=_auth_headers(),
+                    json=payload,
+                    params=params,
+                )
+            if resp.status_code >= 500:
+                logger.warning(
+                    "ariadne error response",
+                    extra={"method": method, "path": path, "status": resp.status_code},
+                )
+            return resp
+        except httpx.RequestError as exc:
+            logger.warning(
+                "ariadne request failed",
+                extra={
+                    "method": method,
+                    "path": path,
+                    "attempt": attempt,
+                    "timeout_sec": settings.ARIADNE_TIMEOUT_SEC,
+                    "error": str(exc),
+                },
             )
-    except httpx.RequestError as exc:
-        raise AriadneError("ariadne unavailable", 502) from exc
+            if attempt >= attempts:
+                raise AriadneError("ariadne unavailable", 502) from exc
+            time.sleep(settings.ARIADNE_RETRY_BACKOFF_SEC * attempt)
 
 
 def proxy(
