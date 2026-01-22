@@ -6,6 +6,7 @@ COPY frontend/package*.json ./
 RUN npm ci --ignore-scripts
 
 COPY frontend/ ./
+COPY media/ ./public/media/
 RUN npm run build
 
 # Runtime stage
