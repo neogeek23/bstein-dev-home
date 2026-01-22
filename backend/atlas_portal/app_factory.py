@@ -7,7 +7,6 @@ from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .db import ensure_schema
 from .routes import access_requests, account, admin_access, ai, auth_config, health, lab, monero
 
 
@@ -15,8 +14,6 @@ def create_app() -> Flask:
     app = Flask(__name__, static_folder="../frontend/dist", static_url_path="")
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
     CORS(app, resources={r"/api/*": {"origins": "*"}})
-
-    ensure_schema()
 
     health.register(app)
     auth_config.register(app)
