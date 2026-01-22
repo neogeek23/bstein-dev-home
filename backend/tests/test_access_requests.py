@@ -206,3 +206,23 @@ class AccessRequestTests(TestCase):
             resp = self.client.get(f"/api/access/request/verify-link?code=alice~CODE123&token={token}")
         self.assertEqual(resp.status_code, 302)
         self.assertIn("verified=1", resp.headers.get("Location", ""))
+
+    def test_status_includes_email_verified(self):
+        rows = {
+            "SELECT status": {
+                "status": "pending",
+                "username": "alice",
+                "initial_password": None,
+                "initial_password_revealed_at": None,
+                "email_verified_at": ar.datetime.now(ar.timezone.utc),
+            }
+        }
+        with mock.patch.object(ar, "connect", lambda: dummy_connect(rows)):
+            resp = self.client.post(
+                "/api/access/request/status",
+                data=json.dumps({"request_code": "alice~CODE123"}),
+                content_type="application/json",
+            )
+        data = resp.get_json()
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(data.get("email_verified"))

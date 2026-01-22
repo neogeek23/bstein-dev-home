@@ -442,6 +442,7 @@ async function copyRequestCode() {
 async function checkStatus() {
   if (checking.value) return;
   error.value = "";
+  verifyMessage.value = "";
   const trimmed = statusForm.request_code.trim();
   if (!trimmed) return;
   if (!trimmed.includes("~")) {
@@ -466,6 +467,9 @@ async function checkStatus() {
     onboardingUrl.value = data.onboarding_url || "";
     tasks.value = Array.isArray(data.tasks) ? data.tasks : [];
     blocked.value = Boolean(data.blocked);
+    if (data.email_verified) {
+      verifyMessage.value = "Email confirmed.";
+    }
   } catch (err) {
     error.value = err.message || "Failed to check status";
     status.value = "unknown";
