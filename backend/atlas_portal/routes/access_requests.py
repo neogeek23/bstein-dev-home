@@ -745,7 +745,15 @@ def register(app) -> None:
         try:
             with connect() as conn:
                 row = conn.execute(
-                    "SELECT status, username, initial_password, initial_password_revealed_at FROM access_requests WHERE request_code = %s",
+                    """
+                    SELECT status,
+                           username,
+                           initial_password,
+                           initial_password_revealed_at,
+                           email_verified_at
+                    FROM access_requests
+                    WHERE request_code = %s
+                    """,
                     (code,),
                 ).fetchone()
                 if not row:
@@ -757,7 +765,15 @@ def register(app) -> None:
                     except Exception:
                         pass
                     row = conn.execute(
-                        "SELECT status, username, initial_password, initial_password_revealed_at FROM access_requests WHERE request_code = %s",
+                        """
+                        SELECT status,
+                               username,
+                               initial_password,
+                               initial_password_revealed_at,
+                               email_verified_at
+                        FROM access_requests
+                        WHERE request_code = %s
+                        """,
                         (code,),
                     ).fetchone()
                     if not row:
@@ -768,6 +784,7 @@ def register(app) -> None:
                     "ok": True,
                     "status": status,
                     "username": row.get("username") or "",
+                    "email_verified": bool(row.get("email_verified_at")),
                 }
                 task_rows = conn.execute(
                     """
