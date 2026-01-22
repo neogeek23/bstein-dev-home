@@ -226,3 +226,49 @@ class AccessRequestTests(TestCase):
         data = resp.get_json()
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(data.get("email_verified"))
+
+    def test_status_hides_initial_password_without_reveal_flag(self):
+        rows = {
+            "SELECT status": {
+                "status": "awaiting_onboarding",
+                "username": "alice",
+                "initial_password": "temp-pass",
+                "initial_password_revealed_at": None,
+                "email_verified_at": None,
+            }
+        }
+        with (
+            mock.patch.object(ar, "connect", lambda: dummy_connect(rows)),
+            mock.patch.object(ar, "_advance_status", lambda *args, **kwargs: "awaiting_onboarding"),
+        ):
+            resp = self.client.post(
+                "/api/access/request/status",
+                data=json.dumps({"request_code": "alice~CODE123"}),
+                content_type="application/json",
+            )
+        data = resp.get_json()
+        self.assertEqual(resp.status_code, 200)
+        self.assertIsNone(data.get("initial_password"))
+
+    def test_status_reveals_initial_password_with_flag(self):
+        rows = {
+            "SELECT status": {
+                "status": "awaiting_onboarding",
+                "username": "alice",
+                "initial_password": "temp-pass",
+                "initial_password_revealed_at": None,
+                "email_verified_at": None,
+            }
+        }
+        with (
+            mock.patch.object(ar, "connect", lambda: dummy_connect(rows)),
+            mock.patch.object(ar, "_advance_status", lambda *args, **kwargs: "awaiting_onboarding"),
+        ):
+            resp = self.client.post(
+                "/api/access/request/status",
+                data=json.dumps({"request_code": "alice~CODE123", "reveal_initial_password": True}),
+                content_type="application/json",
+            )
+        data = resp.get_json()
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(data.get("initial_password"), "temp-pass")

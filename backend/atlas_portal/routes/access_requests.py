@@ -694,6 +694,9 @@ def register(app) -> None:
         code = (payload.get("request_code") or payload.get("code") or "").strip()
         if not code:
             return jsonify({"error": "request_code is required"}), 400
+        reveal_initial_password = bool(
+            payload.get("reveal_initial_password") or payload.get("reveal_password")
+        )
 
         if not rate_limit_allow(
             f"{ip}:{code}",
@@ -852,15 +855,16 @@ def register(app) -> None:
                     response["tasks"] = tasks
                     response["automation_complete"] = provision_tasks_complete(conn, code)
                     response["blocked"] = blocked
-                if status in {"awaiting_onboarding", "ready"}:
+                if status in {"awaiting_onboarding", "ready"} and reveal_initial_password:
                     password = row.get("initial_password")
                     revealed_at = row.get("initial_password_revealed_at")
-                    if isinstance(password, str) and password and revealed_at is None:
+                    if isinstance(password, str) and password:
                         response["initial_password"] = password
-                        conn.execute(
-                            "UPDATE access_requests SET initial_password_revealed_at = NOW() WHERE request_code = %s AND initial_password_revealed_at IS NULL",
-                            (code,),
-                        )
+                        if revealed_at is None:
+                            conn.execute(
+                                "UPDATE access_requests SET initial_password_revealed_at = NOW() WHERE request_code = %s AND initial_password_revealed_at IS NULL",
+                                (code,),
+                            )
                 if status in {"awaiting_onboarding", "ready"}:
                     response["onboarding_url"] = f"/onboarding?code={code}"
                 if status in {"awaiting_onboarding", "ready"}:

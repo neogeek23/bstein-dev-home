@@ -108,7 +108,7 @@
                 <div class="stepper-title">{{ index + 1 }}. {{ section.title }}</div>
                 <div class="stepper-meta">
                   <span class="pill mono" :class="sectionPillClass(section)">{{ sectionStatusLabel(section) }}</span>
-                  <span class="mono">{{ sectionProgress(section) }}</span>
+                  <span class="pill mono pill-compact">{{ sectionProgress(section) }}</span>
                 </div>
               </div>
             </button>
@@ -147,11 +147,6 @@
             Use the temporary password to sign in the first time (Nextcloud, Element). You will rotate it after Vaultwarden is
             ready. Store the new password in Vaultwarden.
           </p>
-        </div>
-
-        <div v-if="!auth.authenticated" class="login-callout">
-          <p class="muted">Log in to check off onboarding steps and verify your Element recovery key.</p>
-          <button class="primary" type="button" @click="loginToContinue" :disabled="loading">Log in</button>
         </div>
 
         <div class="section-shell" v-if="activeSection">
@@ -294,7 +289,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
-import { auth, authFetch, login } from "../auth";
+import { auth, authFetch } from "../auth";
 
 const route = useRoute();
 
@@ -764,7 +759,10 @@ async function check() {
     const resp = await fetch("/api/access/request/status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ request_code: requestCode.value.trim() }),
+      body: JSON.stringify({
+        request_code: requestCode.value.trim(),
+        reveal_initial_password: true,
+      }),
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
@@ -823,11 +821,6 @@ function copyInitialPassword() {
 
 function copyUsername() {
   copyText(requestUsername.value, (value) => (usernameCopied.value = value));
-}
-
-async function loginToContinue() {
-  const hint = requestUsername.value.trim() || requestCode.value.split("~", 1)[0] || "";
-  await login(`/onboarding?code=${encodeURIComponent(requestCode.value.trim())}`, hint);
 }
 
 async function toggleStep(stepId, event) {
@@ -1118,15 +1111,14 @@ button.secondary {
 .section-stepper {
   margin: 16px 0 18px;
   list-style: none;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   padding: 0;
 }
 
 .stepper-item {
-  flex: 1 1 180px;
-  min-width: 170px;
+  min-width: 0;
 }
 
 .stepper-card {
@@ -1143,17 +1135,6 @@ button.secondary {
 }
 
 .stepper-card::after {
-  content: "";
-  position: absolute;
-  left: 24px;
-  right: -12px;
-  top: 18px;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.08);
-  z-index: 0;
-}
-
-.stepper-item:last-child .stepper-card::after {
   display: none;
 }
 
@@ -1183,8 +1164,18 @@ button.secondary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 10px;
+  flex-wrap: wrap;
   color: var(--text-muted);
+}
+
+.pill-compact {
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stepper-card.active {
@@ -1211,9 +1202,21 @@ button.secondary {
   opacity: 0.6;
 }
 
+@media (max-width: 1200px) {
+  .section-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 860px) {
-  .stepper-card::after {
-    display: none;
+  .section-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .section-stepper {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1245,18 +1248,6 @@ button.secondary {
 
 .password-row .input {
   flex: 1;
-}
-
-.login-callout {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.18);
 }
 
 .section-shell {
