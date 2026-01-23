@@ -675,6 +675,16 @@ function formatName(req) {
   return parts.length ? parts.join(" ") : "unknown";
 }
 
+function formatActionError(err, fallback) {
+  const message = err?.message || "";
+  if (!message) return fallback;
+  const normalized = message.toLowerCase();
+  if (normalized.includes("ariadne unavailable") || normalized.includes("status 502") || normalized.includes("status 503")) {
+    return "Ariadne is busy. Please try again in a moment.";
+  }
+  return message;
+}
+
 function toggleFlag(username, flag, event) {
   const checked = Boolean(event?.target?.checked);
   const selected = Array.isArray(admin.selectedFlags[username]) ? [...admin.selectedFlags[username]] : [];
@@ -709,7 +719,7 @@ async function rotateMailu() {
     }
     await refreshOverview();
   } catch (err) {
-    mailu.error = err.message || "Rotation failed";
+    mailu.error = formatActionError(err, "Rotation failed");
   } finally {
     mailu.rotating = false;
   }
@@ -728,7 +738,7 @@ async function resetWger() {
     }
     await refreshOverview();
   } catch (err) {
-    wger.error = err.message || "Reset failed";
+    wger.error = formatActionError(err, "Reset failed");
   } finally {
     wger.resetting = false;
   }
@@ -747,7 +757,7 @@ async function resetFirefly() {
     }
     await refreshOverview();
   } catch (err) {
-    firefly.error = err.message || "Reset failed";
+    firefly.error = formatActionError(err, "Reset failed");
   } finally {
     firefly.resetting = false;
   }
@@ -766,7 +776,7 @@ async function syncNextcloudMail() {
     if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
     await refreshOverview();
   } catch (err) {
-    nextcloudMail.error = err.message || "Sync failed";
+    nextcloudMail.error = formatActionError(err, "Sync failed");
   } finally {
     nextcloudMail.syncing = false;
   }

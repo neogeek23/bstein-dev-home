@@ -945,6 +945,12 @@ async function confirmStep(step) {
       return;
     }
     if (step.action === "auto") {
+      if (step.id === "firefly_password_rotated") {
+        await runRotationCheck("firefly");
+      }
+      if (step.id === "wger_password_rotated") {
+        await runRotationCheck("wger");
+      }
       await check();
       return;
     }
@@ -956,9 +962,27 @@ async function confirmStep(step) {
       return;
     }
     await setStepCompletion(step.id, true);
+  } catch (err) {
+    error.value = err?.message || "Failed to confirm step";
   } finally {
     confirmingStepId.value = "";
   }
+}
+
+async function runRotationCheck(service) {
+  if (!auth.authenticated) {
+    throw new Error("Log in to update onboarding steps.");
+  }
+  const endpoint =
+    service === "firefly"
+      ? "/api/account/firefly/rotation/check"
+      : "/api/account/wger/rotation/check";
+  const resp = await authFetch(endpoint, { method: "POST" });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+  }
+  return data;
 }
 
 async function requestKeycloakPasswordRotation() {

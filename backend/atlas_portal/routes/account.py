@@ -255,6 +255,53 @@ def register(app) -> None:
                 jellyfin_sync_status = "unknown"
                 jellyfin_sync_detail = "unavailable"
 
+        if (
+            username
+            and not vaultwarden_master_set_at
+            and vaultwarden_status in {"", "invited", "needs provisioning"}
+            and settings.PORTAL_DATABASE_URL
+        ):
+            try:
+                with connect() as conn:
+                    row = conn.execute(
+                        """
+                        SELECT request_code
+                        FROM access_requests
+                        WHERE username = %s AND status IN ('awaiting_onboarding', 'ready')
+                        ORDER BY created_at DESC
+                        LIMIT 1
+                        """,
+                        (username,),
+                    ).fetchone()
+                    if not row:
+                        row = conn.execute(
+                            """
+                            SELECT request_code
+                            FROM access_requests
+                            WHERE username = %s
+                            ORDER BY created_at DESC
+                            LIMIT 1
+                            """,
+                            (username,),
+                        ).fetchone()
+                    if row and isinstance(row, dict):
+                        request_code = str(row.get("request_code") or "").strip()
+                        if request_code:
+                            step = conn.execute(
+                                """
+                                SELECT 1
+                                FROM access_request_onboarding_steps
+                                WHERE request_code = %s AND step = %s
+                                LIMIT 1
+                                """,
+                                (request_code, "vaultwarden_master_password"),
+                            ).fetchone()
+                            if step:
+                                vaultwarden_master_set_at = "confirmed"
+                                vaultwarden_status = "ready"
+            except Exception:
+                pass
+
         mailu_username = mailu_email or (f"{username}@{settings.MAILU_DOMAIN}" if username else "")
         firefly_username = mailu_username
         vaultwarden_username = vaultwarden_email or mailu_username
@@ -460,6 +507,16 @@ def register(app) -> None:
 
         return jsonify({"status": "ok", "password": password})
 
+    @app.route("/api/account/wger/rotation/check", methods=["POST"])
+    @require_auth
+    def account_wger_rotation_check() -> Any:
+        ok, resp = require_account_access()
+        if not ok:
+            return resp
+        if ariadne_client.enabled():
+            return ariadne_client.proxy("POST", "/api/account/wger/rotation/check")
+        return jsonify({"error": "server not configured"}), 503
+
     @app.route("/api/account/firefly/reset", methods=["POST"])
     @require_auth
     def account_firefly_reset() -> Any:
@@ -512,6 +569,16 @@ def register(app) -> None:
             return jsonify({"error": "failed to store firefly password"}), 502
 
         return jsonify({"status": "ok", "password": password})
+
+    @app.route("/api/account/firefly/rotation/check", methods=["POST"])
+    @require_auth
+    def account_firefly_rotation_check() -> Any:
+        ok, resp = require_account_access()
+        if not ok:
+            return resp
+        if ariadne_client.enabled():
+            return ariadne_client.proxy("POST", "/api/account/firefly/rotation/check")
+        return jsonify({"error": "server not configured"}), 503
 
     @app.route("/api/account/nextcloud/mail/sync", methods=["POST"])
     @require_auth
