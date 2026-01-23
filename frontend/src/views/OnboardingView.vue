@@ -944,8 +944,8 @@ async function toggleStep(stepId, event) {
 }
 
 async function setStepCompletion(stepId, completed) {
-  if (!auth.authenticated) {
-    error.value = "Log in to update onboarding steps.";
+  if (!requestCode.value.trim()) {
+    error.value = "Request code is missing.";
     return;
   }
   if (isStepBlocked(stepId)) {
@@ -957,7 +957,8 @@ async function setStepCompletion(stepId, completed) {
   loading.value = true;
   error.value = "";
   try {
-    const resp = await authFetch("/api/access/request/onboarding/attest", {
+    const requester = auth.authenticated ? authFetch : fetch;
+    const resp = await requester("/api/access/request/onboarding/attest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ request_code: requestCode.value.trim(), step: stepId, completed }),

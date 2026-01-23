@@ -15,7 +15,7 @@ import psycopg
 
 from .. import ariadne_client
 from ..db import connect, configured
-from ..keycloak import admin_client, require_auth
+from ..keycloak import admin_client, oidc_client, require_auth
 from ..mailer import MailerError, access_request_verification_body, send_text_email
 from ..rate_limit import rate_limit_allow
 from ..provisioning import provision_access_request, provision_tasks_complete
@@ -878,7 +878,6 @@ def register(app) -> None:
             return jsonify({"error": "failed to load status"}), 502
 
     @app.route("/api/access/request/onboarding/attest", methods=["POST"])
-    @require_auth
     def request_access_onboarding_attest() -> Any:
         if not configured():
             return jsonify({"error": "server not configured"}), 503
@@ -895,9 +894,20 @@ def register(app) -> None:
         if step in KEYCLOAK_MANAGED_STEPS:
             return jsonify({"error": "step is managed by keycloak"}), 400
 
-        username = getattr(g, "keycloak_username", "") or ""
-        if not username:
-            return jsonify({"error": "invalid token"}), 401
+        username = ""
+        bearer = request.headers.get("Authorization", "")
+        if bearer:
+            parts = bearer.split(None, 1)
+            if len(parts) != 2 or parts[0].lower() != "bearer":
+                return jsonify({"error": "invalid token"}), 401
+            token = parts[1].strip()
+            if not token:
+                return jsonify({"error": "invalid token"}), 401
+            try:
+                claims = oidc_client().verify(token)
+            except Exception:
+                return jsonify({"error": "invalid token"}), 401
+            username = claims.get("preferred_username") or ""
 
         try:
             with connect() as conn:
@@ -907,7 +917,7 @@ def register(app) -> None:
                 ).fetchone()
                 if not row:
                     return jsonify({"error": "not found"}), 404
-                if (row.get("username") or "") != username:
+                if username and (row.get("username") or "") != username:
                     return jsonify({"error": "forbidden"}), 403
 
                 status = _normalize_status(row.get("status") or "")
