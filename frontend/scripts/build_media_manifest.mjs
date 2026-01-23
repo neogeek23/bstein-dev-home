@@ -25,15 +25,29 @@ async function ensureDir(dir) {
   await fs.mkdir(dir, { recursive: true });
 }
 
+async function exists(dir) {
+  try {
+    await fs.access(dir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   try {
+    const sourceExists = await exists(SOURCE);
+    const rootExists = await exists(ROOT);
+    const source = sourceExists ? SOURCE : rootExists ? ROOT : null;
     await ensureDir(ROOT);
-    const files = await walk(SOURCE).catch(() => []);
-    for (const file of files) {
-      const src = path.join(SOURCE, file);
-      const dest = path.join(ROOT, file);
-      await ensureDir(path.dirname(dest));
-      await fs.copyFile(src, dest);
+    const files = source ? await walk(source) : [];
+    if (source && source !== ROOT) {
+      for (const file of files) {
+        const src = path.join(source, file);
+        const dest = path.join(ROOT, file);
+        await ensureDir(path.dirname(dest));
+        await fs.copyFile(src, dest);
+      }
     }
     const payload = {
       generated_at: new Date().toISOString(),
