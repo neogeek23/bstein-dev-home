@@ -955,18 +955,35 @@ def register(app) -> None:
                 if isinstance(completed, bool):
                     mark_done = completed
 
+                request_username = row.get("username") or ""
+
                 if mark_done:
                     prerequisites = ONBOARDING_STEP_PREREQUISITES.get(step, set())
                     if prerequisites:
-                        current_completed = _completed_onboarding_steps(conn, code, row.get("username") or "")
+                        current_completed = _completed_onboarding_steps(conn, code, request_username)
                         missing = sorted(prerequisites - current_completed)
                         if missing:
                             return jsonify({"error": "step is blocked", "blocked_by": missing}), 409
                     if step == "vaultwarden_master_password":
                         try:
-                            _request_keycloak_password_rotation(conn, code, row.get("username") or "")
+                            _request_keycloak_password_rotation(conn, code, request_username)
                         except Exception:
                             return jsonify({"error": "failed to request keycloak password rotation"}), 502
+                        if request_username and admin_client().ready():
+                            try:
+                                now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                                admin_client().set_user_attribute(
+                                    request_username,
+                                    "vaultwarden_master_password_set_at",
+                                    now,
+                                )
+                                admin_client().set_user_attribute(
+                                    request_username,
+                                    "vaultwarden_status",
+                                    "already_present",
+                                )
+                            except Exception:
+                                return jsonify({"error": "failed to update vaultwarden status"}), 502
 
                     conn.execute(
                         """
@@ -983,7 +1000,6 @@ def register(app) -> None:
                     )
 
                 # Re-evaluate completion to update request status to ready if applicable.
-                request_username = row.get("username") or ""
                 status = _advance_status(conn, code, request_username, status)
                 onboarding_payload = _onboarding_payload(conn, code, request_username)
         except Exception:

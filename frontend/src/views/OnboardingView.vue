@@ -917,7 +917,7 @@ async function setStepCompletion(stepId, completed) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ request_code: requestCode.value.trim(), step: stepId, completed }),
     });
-    if (resp.status === 401 && requester === authFetch) {
+    if ([401, 403].includes(resp.status) && requester === authFetch) {
       resp = await fetch("/api/access/request/onboarding/attest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -981,7 +981,7 @@ async function requestKeycloakPasswordRotation() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ request_code: requestCode.value.trim() }),
     });
-    if (resp.status === 401 && requester === authFetch) {
+    if ([401, 403].includes(resp.status) && requester === authFetch) {
       resp = await fetch("/api/access/request/onboarding/keycloak-password-rotate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1246,9 +1246,10 @@ button.copy:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: nowrap;
   color: var(--text-muted);
+  width: 100%;
 }
 
 .stepper-meta .pill {
@@ -1487,20 +1488,27 @@ button.copy:disabled {
   background: rgba(0, 0, 0, 0.2);
   padding: 0;
   cursor: zoom-in;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .guide-shot figcaption {
   margin: 0;
   padding: 10px 12px 6px;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--text-strong);
 }
 
 .guide-shot img {
-  width: 100%;
   display: block;
   border-radius: 10px;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: min(60vh, 520px);
+  margin: 0 auto 10px;
 }
 
 .guide-pagination {
