@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS build
+FROM registry.bstein.dev/bstein/node:20-alpine-arm64 AS build
 WORKDIR /app
 
 COPY frontend/package*.json ./
@@ -10,7 +10,7 @@ COPY media/ ./public/media/
 RUN npm run build
 
 # Runtime stage
-FROM nginx:1.27-alpine
+FROM registry.bstein.dev/bstein/nginx:1.27-alpine-arm64
 WORKDIR /usr/share/nginx/html
 
 # Minimal nginx config with SPA fallback.
