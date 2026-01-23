@@ -161,7 +161,7 @@
                     <input
                       type="checkbox"
                       :checked="isStepDone(step.id)"
-                      :disabled="!auth.authenticated || loading || isStepBlocked(step.id)"
+                      :disabled="loading || isStepBlocked(step.id)"
                       @change="toggleStep(step.id, $event)"
                     />
                     <span>{{ step.title }}</span>
@@ -233,56 +233,7 @@
                 <p v-else class="muted">Guide coming soon.</p>
               </details>
 
-              <div v-if="step.action === 'element_recovery'" class="recovery-verify">
-                <input
-                  v-model="elementRecoveryKey"
-                  class="input mono"
-                  type="text"
-                  placeholder="Paste recovery key (hashed locally)"
-                  :disabled="!auth.authenticated || loading || isStepDone(step.id) || isStepBlocked(step.id)"
-                />
-                <button
-                  class="primary verify"
-                  type="button"
-                  @click="verifyElementRecoveryKey"
-                  :disabled="
-                    !auth.authenticated ||
-                    loading ||
-                    isStepDone(step.id) ||
-                    isStepBlocked(step.id) ||
-                    !elementRecoveryKey.trim()
-                  "
-                >
-                  Verify
-                </button>
-                <button
-                  class="secondary"
-                  type="button"
-                  @click="confirmStep(step)"
-                  :disabled="loading || isStepDone(step.id) || isStepBlocked(step.id) || !elementRecoveryKey.trim()"
-                >
-                  {{ confirmLabel(step) }}
-                </button>
-              </div>
-
-              <div v-else class="step-actions">
-                <template v-if="step.action === 'keycloak_rotate'">
-                  <button
-                    class="secondary"
-                    type="button"
-                    @click="requestKeycloakPasswordRotation"
-                    :disabled="
-                      !auth.authenticated ||
-                      loading ||
-                      isStepDone('keycloak_password_rotated') ||
-                      isStepBlocked('keycloak_password_rotated') ||
-                      keycloakPasswordRotationRequested
-                    "
-                  >
-                    Start Keycloak update
-                  </button>
-                  <a class="mono" href="https://live.bstein.dev" target="_blank" rel="noreferrer">Open Element</a>
-                </template>
+              <div class="step-actions">
                 <button
                   class="secondary"
                   type="button"
@@ -361,7 +312,6 @@ const passwordCopied = ref(false);
 const usernameCopied = ref(false);
 const tasks = ref([]);
 const blocked = ref(false);
-const elementRecoveryKey = ref("");
 const keycloakPasswordRotationRequested = ref(false);
 const activeSectionId = ref("vaultwarden");
 const guideShots = ref({});
@@ -383,7 +333,6 @@ const STEP_PREREQS = {
   vaultwarden_mobile_app: ["vaultwarden_master_password"],
   keycloak_password_rotated: ["vaultwarden_master_password"],
   element_recovery_key: ["keycloak_password_rotated"],
-  element_recovery_key_stored: ["element_recovery_key"],
   element_mobile_app: ["element_recovery_key"],
   mail_client_setup: ["vaultwarden_master_password"],
   nextcloud_web_access: ["vaultwarden_master_password"],
@@ -391,7 +340,7 @@ const STEP_PREREQS = {
   nextcloud_desktop_app: ["nextcloud_web_access"],
   nextcloud_mobile_app: ["nextcloud_web_access"],
   budget_encryption_ack: ["nextcloud_mail_integration"],
-  firefly_password_rotated: ["element_recovery_key_stored"],
+  firefly_password_rotated: ["element_recovery_key"],
   wger_password_rotated: ["firefly_password_rotated"],
   jellyfin_web_access: ["vaultwarden_master_password"],
   jellyfin_mobile_app: ["jellyfin_web_access"],
@@ -448,12 +397,12 @@ const SECTION_DEFS = [
   {
     id: "element",
     title: "Element",
-    description: "Rotate your Keycloak password, create a recovery key, and store it safely.",
+    description: "Secure chat, calls, and video for the lab.",
     steps: [
       {
         id: "keycloak_password_rotated",
-        title: "Rotate your Keycloak password",
-        action: "keycloak_rotate",
+        title: "Connect to Element web",
+        action: "confirm",
         description:
           "Sign in to Element with the temporary password. Keycloak will prompt you to set a new password. Store the new password in Vaultwarden.",
         links: [
@@ -464,17 +413,11 @@ const SECTION_DEFS = [
       },
       {
         id: "element_recovery_key",
-        title: "Create and verify your recovery key",
-        action: "element_recovery",
+        title: "Create your recovery key",
+        action: "confirm",
         description:
-          "In Element settings → Encryption, create a recovery key so you can restore encrypted history if you lose a device.",
+          "In Element settings → Encryption, create a recovery key and store it in Vaultwarden.",
         guide: { service: "element", step: "step2_record_recovery_key" },
-      },
-      {
-        id: "element_recovery_key_stored",
-        title: "Store the recovery key in Vaultwarden",
-        action: "checkbox",
-        description: "Save the recovery key in Vaultwarden so it never gets lost.",
       },
       {
         id: "element_mobile_app",
@@ -759,7 +702,8 @@ function stepCardClass(step) {
 function sectionProgress(section) {
   const requiredSteps = section.steps.filter((step) => isStepRequired(step.id));
   if (!requiredSteps.length) return "optional";
-  const doneCount = requiredSteps.filter((step) => isStepDone(step.id)).length;
+  if (isSectionLocked(section)) return `0/${requiredSteps.length} done`;
+  const doneCount = requiredSteps.filter((step) => isStepDone(step.id) && !isStepBlocked(step.id)).length;
   return `${doneCount}/${requiredSteps.length} done`;
 }
 
@@ -951,18 +895,22 @@ async function setStepCompletion(stepId, completed) {
   if (isStepBlocked(stepId)) {
     return;
   }
-  if (stepId === "element_recovery_key") {
-    return;
-  }
   loading.value = true;
   error.value = "";
   try {
     const requester = auth.authenticated ? authFetch : fetch;
-    const resp = await requester("/api/access/request/onboarding/attest", {
+    let resp = await requester("/api/access/request/onboarding/attest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ request_code: requestCode.value.trim(), step: stepId, completed }),
     });
+    if (resp.status === 401 && requester === authFetch) {
+      resp = await fetch("/api/access/request/onboarding/attest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_code: requestCode.value.trim(), step: stepId, completed }),
+      });
+    }
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     status.value = data.status || status.value;
@@ -978,16 +926,13 @@ async function confirmStep(step) {
   if (!step || isStepBlocked(step.id) || isStepDone(step.id)) return;
   confirmingStepId.value = step.id;
   try {
+    if (step.id === "keycloak_password_rotated") {
+      await requestKeycloakPasswordRotation();
+      await check();
+      return;
+    }
     if (step.action === "auto") {
       await check();
-      return;
-    }
-    if (step.action === "keycloak_rotate") {
-      await check();
-      return;
-    }
-    if (step.action === "element_recovery") {
-      await verifyElementRecoveryKey();
       return;
     }
     if (step.action === "confirm") {
@@ -1003,42 +948,9 @@ async function confirmStep(step) {
   }
 }
 
-async function verifyElementRecoveryKey() {
-  if (!auth.authenticated) {
-    error.value = "Log in to verify your recovery key.";
-    return;
-  }
-  if (isStepBlocked("element_recovery_key")) {
-    error.value = "Complete earlier onboarding steps first.";
-    return;
-  }
-  const raw = elementRecoveryKey.value.trim();
-  if (!raw) return;
-
-  error.value = "";
-  loading.value = true;
-  try {
-    const sha256 = await sha256Hex(raw);
-    const resp = await authFetch("/api/access/request/onboarding/element-recovery", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ request_code: requestCode.value.trim(), sha256 }),
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
-    status.value = data.status || status.value;
-    onboarding.value = data.onboarding || onboarding.value;
-    elementRecoveryKey.value = "";
-  } catch (err) {
-    error.value = err?.message || "Failed to verify recovery key";
-  } finally {
-    loading.value = false;
-  }
-}
-
 async function requestKeycloakPasswordRotation() {
-  if (!auth.authenticated) {
-    error.value = "Log in to request password rotation.";
+  if (!requestCode.value.trim()) {
+    error.value = "Request code is missing.";
     return;
   }
   if (isStepBlocked("keycloak_password_rotated")) {
@@ -1050,11 +962,19 @@ async function requestKeycloakPasswordRotation() {
   loading.value = true;
   error.value = "";
   try {
-    const resp = await authFetch("/api/access/request/onboarding/keycloak-password-rotate", {
+    const requester = auth.authenticated ? authFetch : fetch;
+    let resp = await requester("/api/access/request/onboarding/keycloak-password-rotate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ request_code: requestCode.value.trim() }),
     });
+    if (resp.status === 401 && requester === authFetch) {
+      resp = await fetch("/api/access/request/onboarding/keycloak-password-rotate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_code: requestCode.value.trim() }),
+      });
+    }
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
     onboarding.value = data.onboarding || onboarding.value;
@@ -1065,14 +985,6 @@ async function requestKeycloakPasswordRotation() {
   } finally {
     loading.value = false;
   }
-}
-
-async function sha256Hex(value) {
-  const data = new TextEncoder().encode(value);
-  const hash = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(hash))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 function parseManifest(files) {
@@ -1507,7 +1419,13 @@ button.copy:disabled {
 }
 
 .step-links a {
-  color: var(--text-link);
+  color: var(--accent-cyan);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.step-links a:hover {
+  text-decoration: underline;
 }
 
 .step-actions {
@@ -1554,21 +1472,28 @@ button.copy:disabled {
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(0, 0, 0, 0.2);
-  padding: 6px;
-  display: grid;
-  gap: 6px;
+  padding: 0;
+  position: relative;
   cursor: zoom-in;
 }
 
 .guide-shot figcaption {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
   font-size: 12px;
-  color: var(--text-muted);
-  margin: 0 4px;
+  color: var(--text-strong);
+  background: rgba(0, 0, 0, 0.65);
+  padding: 4px 8px;
+  border-radius: 8px;
+  z-index: 2;
 }
 
 .guide-shot img {
   width: 100%;
-  border-radius: 8px;
+  display: block;
+  border-radius: 10px;
 }
 
 .guide-pagination {
@@ -1654,12 +1579,12 @@ button.copy:disabled {
 }
 
 .lightbox-card {
-  width: min(1100px, 92vw);
-  max-height: 92vh;
+  width: min(1400px, 96vw);
+  max-height: 94vh;
   background: rgba(10, 14, 24, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  padding: 14px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1678,7 +1603,7 @@ button.copy:disabled {
 
 .lightbox-card img {
   width: 100%;
-  max-height: 74vh;
+  max-height: 82vh;
   object-fit: contain;
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.35);
