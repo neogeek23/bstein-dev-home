@@ -343,6 +343,7 @@ const STEP_PREREQS = {
   firefly_password_rotated: ["element_recovery_key"],
   firefly_mobile_app: ["firefly_password_rotated"],
   wger_password_rotated: ["firefly_password_rotated"],
+  wger_mobile_app: ["wger_password_rotated"],
   jellyfin_web_access: ["vaultwarden_master_password"],
   jellyfin_mobile_app: ["jellyfin_web_access"],
   jellyfin_tv_setup: ["jellyfin_web_access"],
@@ -558,6 +559,18 @@ const SECTION_DEFS = [
         ],
         guide: { service: "wger", step: "step1_web_access" },
       },
+      {
+        id: "wger_mobile_app",
+        title: "Optional: set up the mobile app",
+        action: "checkbox",
+        description:
+          "Install the Wger mobile app, sign in with your updated credentials, and store the password in Vaultwarden.",
+        links: [
+          { href: "https://github.com/wger-project/wger", text: "Wger project" },
+          { href: "/account", text: "Account credentials" },
+        ],
+        guide: { service: "wger", step: "step2_mobile_app" },
+      },
     ],
   },
   {
@@ -567,7 +580,7 @@ const SECTION_DEFS = [
     steps: [
       {
         id: "jellyfin_web_access",
-        title: "Optional: sign in to Jellyfin",
+        title: "Sign in to Jellyfin",
         action: "checkbox",
         description:
           "Sign in with your Atlas username/password (LDAP-backed).",
@@ -589,7 +602,6 @@ const SECTION_DEFS = [
         description:
           "Use the Jellyfin app on your TV or streaming device (LG, Samsung, Roku, Apple TV, Xbox).",
         links: [{ href: "https://jellyfin.org/downloads/", text: "Jellyfin TV apps" }],
-        guide: { service: "jellyfin", step: "step3_tv_integrations" },
       },
     ],
   },

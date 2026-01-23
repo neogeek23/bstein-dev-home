@@ -162,6 +162,7 @@ ONBOARDING_STEPS: tuple[str, ...] = (
     "firefly_password_rotated",
     "firefly_mobile_app",
     "wger_password_rotated",
+    "wger_mobile_app",
     "jellyfin_web_access",
     "jellyfin_mobile_app",
     "jellyfin_tv_setup",
@@ -172,7 +173,6 @@ ONBOARDING_OPTIONAL_STEPS: set[str] = {
     "nextcloud_desktop_app",
     "nextcloud_mobile_app",
     "firefly_mobile_app",
-    "jellyfin_web_access",
     "jellyfin_mobile_app",
     "jellyfin_tv_setup",
 }
@@ -188,6 +188,7 @@ ONBOARDING_REQUIRED_STEPS: tuple[str, ...] = (
     "budget_encryption_ack",
     "firefly_password_rotated",
     "wger_password_rotated",
+    "jellyfin_web_access",
 )
 
 KEYCLOAK_MANAGED_STEPS: set[str] = {
@@ -211,6 +212,7 @@ ONBOARDING_STEP_PREREQUISITES: dict[str, set[str]] = {
     "budget_encryption_ack": {"nextcloud_mail_integration"},
     "firefly_password_rotated": {"element_recovery_key"},
     "wger_password_rotated": {"firefly_password_rotated"},
+    "wger_mobile_app": {"wger_password_rotated"},
     "jellyfin_web_access": {"vaultwarden_master_password"},
     "jellyfin_mobile_app": {"jellyfin_web_access"},
     "jellyfin_tv_setup": {"jellyfin_web_access"},
