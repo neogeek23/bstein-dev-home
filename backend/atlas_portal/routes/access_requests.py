@@ -192,7 +192,6 @@ ONBOARDING_REQUIRED_STEPS: tuple[str, ...] = (
 
 KEYCLOAK_MANAGED_STEPS: set[str] = {
     "keycloak_password_rotated",
-    "vaultwarden_master_password",
     "nextcloud_mail_integration",
     "firefly_password_rotated",
     "wger_password_rotated",
