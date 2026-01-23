@@ -118,7 +118,7 @@
 
             <div class="actions">
               <button class="primary" type="button" :disabled="mailu.rotating" @click="rotateMailu">
-                {{ mailu.rotating ? "Rotating..." : "Rotate mail app password" }}
+                {{ mailu.rotating ? "Resetting..." : "Reset mail app password" }}
               </button>
             </div>
 
@@ -192,23 +192,23 @@
         </div>
 
         <div class="account-stack">
-          <div class="card module">
+          <div class="card module" :style="{ order: vaultwardenOrder }">
             <div class="module-head">
               <h2>Vaultwarden</h2>
               <span
                 class="pill mono"
                 :class="
-                  vaultwarden.status === 'ready' || vaultwarden.status === 'already_present'
+                  vaultwardenReady
                     ? 'pill-ok'
                     : vaultwarden.status === 'unavailable' || vaultwarden.status === 'error'
                       ? 'pill-bad'
                       : ''
                 "
               >
-                {{ vaultwarden.status }}
+                {{ vaultwardenDisplayStatus }}
               </span>
             </div>
-            <p v-if="vaultwarden.status !== 'ready' && vaultwarden.status !== 'already_present'" class="muted">
+            <p v-if="!vaultwardenReady" class="muted">
               Password manager for Atlas accounts. Store your Element recovery key here. Signups are admin-provisioned.
             </p>
             <div class="kv">
@@ -233,7 +233,7 @@
             </div>
           </div>
 
-          <div class="card module">
+          <div class="card module" :style="{ order: 1 }">
             <div class="module-head">
               <h2>Wger</h2>
               <span
@@ -298,7 +298,7 @@
             </div>
           </div>
 
-          <div class="card module">
+          <div class="card module" :style="{ order: 2 }">
             <div class="module-head">
               <h2>Jellyfin</h2>
               <span
@@ -418,7 +418,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { auth, authFetch, login } from "@/auth";
 
 const mailu = reactive({
@@ -489,6 +489,9 @@ const admin = reactive({
   selectedFlags: {},
 });
 const onboardingUrl = ref("/onboarding");
+const vaultwardenReady = computed(() => ["ready", "already_present", "active"].includes(vaultwarden.status));
+const vaultwardenDisplayStatus = computed(() => (vaultwardenReady.value ? "ready" : vaultwarden.status));
+const vaultwardenOrder = computed(() => (vaultwardenReady.value ? 3 : 0));
 
 const doLogin = () => login("/account");
 

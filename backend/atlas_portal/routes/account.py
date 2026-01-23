@@ -54,6 +54,7 @@ def register(app) -> None:
         vaultwarden_email = ""
         vaultwarden_status = ""
         vaultwarden_synced_at = ""
+        vaultwarden_master_set_at = ""
         jellyfin_status = "ready"
         jellyfin_sync_status = "unknown"
         jellyfin_sync_detail = ""
@@ -137,6 +138,11 @@ def register(app) -> None:
                         vaultwarden_synced_at = str(raw_vw_synced[0])
                     elif isinstance(raw_vw_synced, str) and raw_vw_synced:
                         vaultwarden_synced_at = raw_vw_synced
+                    raw_vw_master = attrs.get("vaultwarden_master_password_set_at")
+                    if isinstance(raw_vw_master, list) and raw_vw_master:
+                        vaultwarden_master_set_at = str(raw_vw_master[0])
+                    elif isinstance(raw_vw_master, str) and raw_vw_master:
+                        vaultwarden_master_set_at = raw_vw_master
 
                 user_id = user.get("id") if isinstance(user, dict) else None
                 if user_id and (
@@ -150,6 +156,7 @@ def register(app) -> None:
                     or not vaultwarden_email
                     or not vaultwarden_status
                     or not vaultwarden_synced_at
+                    or not vaultwarden_master_set_at
                 ):
                     full = admin_client().get_user(str(user_id))
                     if not keycloak_email:
@@ -229,6 +236,15 @@ def register(app) -> None:
                                 vaultwarden_synced_at = str(raw_vw_synced[0])
                             elif isinstance(raw_vw_synced, str) and raw_vw_synced:
                                 vaultwarden_synced_at = raw_vw_synced
+                        if not vaultwarden_master_set_at:
+                            raw_vw_master = attrs.get("vaultwarden_master_password_set_at")
+                            if isinstance(raw_vw_master, list) and raw_vw_master:
+                                vaultwarden_master_set_at = str(raw_vw_master[0])
+                            elif isinstance(raw_vw_master, str) and raw_vw_master:
+                                vaultwarden_master_set_at = raw_vw_master
+
+                if vaultwarden_master_set_at:
+                    vaultwarden_status = "ready"
             except Exception:
                 mailu_status = "unavailable"
                 nextcloud_mail_status = "unavailable"

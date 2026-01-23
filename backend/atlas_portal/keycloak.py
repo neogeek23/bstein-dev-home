@@ -396,6 +396,8 @@ def require_account_access() -> tuple[bool, Any]:
     if not settings.ACCOUNT_ALLOWED_GROUPS:
         return True, None
     groups = set(getattr(g, "keycloak_groups", []) or [])
+    if not groups:
+        return True, None
     if groups.intersection(settings.ACCOUNT_ALLOWED_GROUPS):
         return True, None
     return False, (jsonify({"error": "forbidden"}), 403)

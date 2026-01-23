@@ -341,6 +341,7 @@ const STEP_PREREQS = {
   nextcloud_mobile_app: ["nextcloud_web_access"],
   budget_encryption_ack: ["nextcloud_mail_integration"],
   firefly_password_rotated: ["element_recovery_key"],
+  firefly_mobile_app: ["firefly_password_rotated"],
   wger_password_rotated: ["firefly_password_rotated"],
   jellyfin_web_access: ["vaultwarden_master_password"],
   jellyfin_mobile_app: ["jellyfin_web_access"],
@@ -489,21 +490,21 @@ const SECTION_DEFS = [
   {
     id: "budget",
     title: "Budget Encryption",
-    description: "Protect sensitive data and keep the shared storage budget predictable.",
+    description: "Encrypt financial data inside Actual Budget and store the key safely.",
     steps: [
       {
         id: "budget_encryption_ack",
-        title: "Encrypt sensitive data before you upload",
+        title: "Enable encryption inside Actual Budget",
         action: "checkbox",
         description:
-          "Atlas storage is shared, backed up, and budgeted. Encrypt anything sensitive before uploading. If it would hurt to leak, encrypt it.",
+          "Actual Budget does not encrypt by default. Open Settings → Encryption, enable it, and store the key in Vaultwarden.",
         bullets: [
-          "Use a modern tool (age, GPG) or store secrets directly in Vaultwarden.",
-          "When in doubt, encrypt first and ask questions later.",
+          "Keep the encryption key only in Vaultwarden.",
+          "If you lose the key, your budget data cannot be recovered.",
         ],
         links: [
-          { href: "https://age-encryption.org", text: "age" },
-          { href: "https://www.gnupg.org", text: "GnuPG" },
+          { href: "https://budget.bstein.dev", text: "budget.bstein.dev" },
+          { href: "https://vault.bstein.dev", text: "Vaultwarden" },
         ],
         guide: { service: "budget", step: "step1_encrypt_data" },
       },
@@ -525,6 +526,18 @@ const SECTION_DEFS = [
           { href: "/account", text: "Account credentials" },
         ],
         guide: { service: "firefly", step: "step1_web_access" },
+      },
+      {
+        id: "firefly_mobile_app",
+        title: "Optional: set up the mobile app",
+        action: "checkbox",
+        description:
+          "Install Abacus (Firefly III), connect to money.bstein.dev, and keep the OAuth credentials in Vaultwarden.",
+        links: [
+          { href: "https://github.com/vgsmar/Abacus/releases", text: "Abacus releases" },
+          { href: "/account", text: "Account credentials" },
+        ],
+        guide: { service: "firefly", step: "step2_mobile_app" },
       },
     ],
   },
@@ -1232,8 +1245,8 @@ button.copy:disabled {
 .stepper-meta {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
+  justify-content: center;
+  gap: 8px;
   flex-wrap: nowrap;
   color: var(--text-muted);
 }
@@ -1473,21 +1486,15 @@ button.copy:disabled {
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(0, 0, 0, 0.2);
   padding: 0;
-  position: relative;
   cursor: zoom-in;
 }
 
 .guide-shot figcaption {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  right: 8px;
-  font-size: 12px;
+  margin: 0;
+  padding: 10px 12px 6px;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--text-strong);
-  background: rgba(0, 0, 0, 0.65);
-  padding: 4px 8px;
-  border-radius: 8px;
-  z-index: 2;
 }
 
 .guide-shot img {
