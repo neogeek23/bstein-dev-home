@@ -858,12 +858,14 @@ def register(app) -> None:
                     response["tasks"] = tasks
                     response["automation_complete"] = provision_tasks_complete(conn, code)
                     response["blocked"] = blocked
-                if status in {"awaiting_onboarding", "ready"} and reveal_initial_password:
-                    password = row.get("initial_password")
+                if status in {"awaiting_onboarding", "ready"}:
                     revealed_at = row.get("initial_password_revealed_at")
-                    if isinstance(password, str) and password:
-                        response["initial_password"] = password
-                        if revealed_at is None:
+                    if isinstance(revealed_at, datetime):
+                        response["initial_password_revealed_at"] = revealed_at.astimezone(timezone.utc).isoformat()
+                    if reveal_initial_password:
+                        password = row.get("initial_password")
+                        if isinstance(password, str) and password and revealed_at is None:
+                            response["initial_password"] = password
                             conn.execute(
                                 "UPDATE access_requests SET initial_password_revealed_at = NOW() WHERE request_code = %s AND initial_password_revealed_at IS NULL",
                                 (code,),

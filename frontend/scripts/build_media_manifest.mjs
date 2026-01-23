@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 
+const SOURCE = path.resolve("..", "media", "onboarding");
 const ROOT = path.resolve("public", "media", "onboarding");
 const MANIFEST = path.join(ROOT, "manifest.json");
 const EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
@@ -27,7 +28,13 @@ async function ensureDir(dir) {
 async function main() {
   try {
     await ensureDir(ROOT);
-    const files = await walk(ROOT).catch(() => []);
+    const files = await walk(SOURCE).catch(() => []);
+    for (const file of files) {
+      const src = path.join(SOURCE, file);
+      const dest = path.join(ROOT, file);
+      await ensureDir(path.dirname(dest));
+      await fs.copyFile(src, dest);
+    }
     const payload = {
       generated_at: new Date().toISOString(),
       files: files.sort(),

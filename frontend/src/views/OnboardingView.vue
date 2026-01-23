@@ -125,22 +125,25 @@
               </button>
             </div>
 
-            <div class="credential-field" v-if="initialPassword">
+            <div class="credential-field" v-if="showPasswordCard">
               <span class="label mono">Temporary password</span>
               <div class="password-row">
                 <input
                   class="input mono"
                   :type="revealPassword ? 'text' : 'password'"
-                  :value="initialPassword"
+                  :value="initialPassword || '********'"
                   readonly
                 />
-                <button class="secondary" type="button" @click="togglePassword">
+                <button class="secondary" type="button" @click="togglePassword" :disabled="!initialPassword">
                   {{ revealPassword ? "Hide" : "Reveal" }}
                 </button>
-                <button class="secondary" type="button" @click="copyInitialPassword">
+                <button class="secondary" type="button" @click="copyInitialPassword" :disabled="!initialPassword">
                   {{ passwordCopied ? "Copied" : "Copy" }}
                 </button>
               </div>
+              <p v-if="passwordRevealLocked" class="muted">
+                This password was already revealed and cannot be shown again. Ask an admin to reset it if you missed it.
+              </p>
             </div>
           </div>
           <p class="muted">
@@ -204,6 +207,12 @@
                 </a>
               </div>
 
+              <div v-if="step.action === 'auto'" class="step-actions">
+                <button class="secondary" type="button" @click="check" :disabled="loading">
+                  Recheck status
+                </button>
+              </div>
+
               <div v-if="step.action === 'keycloak_rotate'" class="step-actions">
                 <button
                   class="secondary"
@@ -251,11 +260,41 @@
                 <div v-if="guideGroups(step).length" class="guide-groups">
                   <div v-for="group in guideGroups(step)" :key="group.id" class="guide-group">
                     <h4 v-if="group.title" class="mono guide-title">{{ group.title }}</h4>
-                    <div class="guide-images">
-                      <figure v-for="shot in group.shots" :key="shot.url" class="guide-shot">
-                        <img :src="shot.url" :alt="shot.label || step.title" loading="lazy" />
-                        <figcaption v-if="shot.label" class="mono">{{ shot.label }}</figcaption>
+                    <div v-if="group.shots.length" class="guide-images">
+                      <figure class="guide-shot">
+                        <img :src="guideShot(step, group).url" :alt="guideShot(step, group).label || step.title" loading="lazy" />
+                        <figcaption v-if="guideShot(step, group).label" class="mono">{{ guideShot(step, group).label }}</figcaption>
                       </figure>
+                      <div v-if="group.shots.length > 1" class="guide-pagination">
+                        <button
+                          class="secondary"
+                          type="button"
+                          @click="guidePrev(step, group)"
+                          :disabled="guideIndex(step, group) === 0"
+                        >
+                          Prev
+                        </button>
+                        <div class="guide-dots">
+                          <button
+                            v-for="(shot, index) in group.shots"
+                            :key="shot.url"
+                            class="guide-dot mono"
+                            type="button"
+                            :class="{ active: guideIndex(step, group) === index }"
+                            @click="guideSet(step, group, index)"
+                          >
+                            {{ index + 1 }}
+                          </button>
+                        </div>
+                        <button
+                          class="secondary"
+                          type="button"
+                          @click="guideNext(step, group)"
+                          :disabled="guideIndex(step, group) >= group.shots.length - 1"
+                        >
+                          Next
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -300,6 +339,7 @@ const loading = ref(false);
 const error = ref("");
 const onboarding = ref({ required_steps: [], optional_steps: [], completed_steps: [] });
 const initialPassword = ref("");
+const initialPasswordRevealedAt = ref("");
 const revealPassword = ref(false);
 const passwordCopied = ref(false);
 const usernameCopied = ref(false);
@@ -309,6 +349,10 @@ const elementRecoveryKey = ref("");
 const keycloakPasswordRotationRequested = ref(false);
 const activeSectionId = ref("vaultwarden");
 const guideShots = ref({});
+const guidePage = ref({});
+
+const showPasswordCard = computed(() => Boolean(initialPassword.value || initialPasswordRevealedAt.value));
+const passwordRevealLocked = computed(() => Boolean(!initialPassword.value && initialPasswordRevealedAt.value));
 
 const STEP_PREREQS = {
   vaultwarden_master_password: [],
@@ -738,6 +782,37 @@ function guideGroups(step) {
   return Object.values(stepShots);
 }
 
+function guideKey(step, group) {
+  const service = step.guide?.service || "unknown";
+  const stepKey = step.guide?.step || "unknown";
+  return `${service}:${stepKey}:${group.id}`;
+}
+
+function guideIndex(step, group) {
+  const key = guideKey(step, group);
+  const index = guidePage.value[key] ?? 0;
+  const maxIndex = Math.max(group.shots.length - 1, 0);
+  return Math.min(Math.max(index, 0), maxIndex);
+}
+
+function guideSet(step, group, index) {
+  const key = guideKey(step, group);
+  const next = Math.min(Math.max(index, 0), group.shots.length - 1);
+  guidePage.value = { ...guidePage.value, [key]: next };
+}
+
+function guidePrev(step, group) {
+  guideSet(step, group, guideIndex(step, group) - 1);
+}
+
+function guideNext(step, group) {
+  guideSet(step, group, guideIndex(step, group) + 1);
+}
+
+function guideShot(step, group) {
+  return group.shots[guideIndex(step, group)] || {};
+}
+
 function taskPillClass(value) {
   const key = (value || "").trim();
   if (key === "ok") return "pill-ok";
@@ -773,6 +848,7 @@ async function check() {
     tasks.value = Array.isArray(data.tasks) ? data.tasks : [];
     blocked.value = Boolean(data.blocked);
     initialPassword.value = data.initial_password || "";
+    initialPasswordRevealedAt.value = data.initial_password_revealed_at || "";
     if (showOnboarding.value) {
       selectDefaultSection();
     }
@@ -1370,7 +1446,6 @@ button.secondary {
 
 .guide-images {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
 }
 
@@ -1385,6 +1460,35 @@ button.secondary {
 .guide-shot img {
   width: 100%;
   border-radius: 8px;
+}
+
+.guide-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.guide-dots {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.guide-dot {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.guide-dot.active {
+  border-color: rgba(120, 180, 255, 0.5);
+  color: var(--text-strong);
 }
 
 .ready-box {
