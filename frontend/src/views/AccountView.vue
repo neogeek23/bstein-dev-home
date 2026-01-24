@@ -489,7 +489,9 @@ const admin = reactive({
   selectedFlags: {},
 });
 const onboardingUrl = ref("/onboarding");
-const vaultwardenReady = computed(() => ["ready", "already_present", "active"].includes(vaultwarden.status));
+const vaultwardenReady = computed(() =>
+  ["ready", "already_present", "active", "grandfathered"].includes(vaultwarden.status),
+);
 const vaultwardenDisplayStatus = computed(() => (vaultwardenReady.value ? "ready" : vaultwarden.status));
 const vaultwardenOrder = computed(() => (vaultwardenReady.value ? 3 : 0));
 

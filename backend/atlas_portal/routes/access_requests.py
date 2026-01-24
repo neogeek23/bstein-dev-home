@@ -218,7 +218,8 @@ ONBOARDING_STEP_PREREQUISITES: dict[str, set[str]] = {
     "jellyfin_tv_setup": {"jellyfin_web_access"},
 }
 
-_VAULTWARDEN_READY_STATUSES = {"already_present", "active", "ready"}
+VAULTWARDEN_GRANDFATHERED_FLAG = "vaultwarden_grandfathered"
+_VAULTWARDEN_READY_STATUSES = {"already_present", "active", "ready", "grandfathered"}
 
 
 def _normalize_status(status: str) -> str:
@@ -239,6 +240,66 @@ def _fetch_completed_onboarding_steps(conn, request_code: str) -> set[str]:
         if isinstance(step, str) and step:
             completed.add(step)
     return completed
+
+
+def _normalize_flag_list(raw: Any) -> set[str]:
+    if isinstance(raw, list):
+        return {item for item in raw if isinstance(item, str) and item}
+    if isinstance(raw, str) and raw:
+        return {raw}
+    return set()
+
+
+def _fetch_request_flags_and_email(conn, request_code: str) -> tuple[set[str], str]:
+    row = conn.execute(
+        "SELECT approval_flags, contact_email FROM access_requests WHERE request_code = %s",
+        (request_code,),
+    ).fetchone()
+    if not row:
+        return set(), ""
+    flags = _normalize_flag_list(row.get("approval_flags"))
+    email = row.get("contact_email") if isinstance(row, dict) else ""
+    return flags, (email or "").strip()
+
+
+def _user_in_group(username: str, group_name: str) -> bool:
+    if not username or not group_name:
+        return False
+    if not admin_client().ready():
+        return False
+    try:
+        user = admin_client().find_user(username) or {}
+        user_id = user.get("id") if isinstance(user, dict) else None
+        if not isinstance(user_id, str) or not user_id:
+            return False
+        groups = admin_client().list_user_groups(user_id)
+    except Exception:
+        return False
+    return group_name in groups
+
+
+def _vaultwarden_grandfathered(conn, request_code: str, username: str) -> tuple[bool, str]:
+    flags, contact_email = _fetch_request_flags_and_email(conn, request_code)
+    if VAULTWARDEN_GRANDFATHERED_FLAG in flags:
+        return True, contact_email
+    if _user_in_group(username, VAULTWARDEN_GRANDFATHERED_FLAG):
+        return True, contact_email
+    return False, contact_email
+
+
+def _resolve_recovery_email(username: str, fallback: str) -> str:
+    if username and admin_client().ready():
+        try:
+            user = admin_client().find_user(username) or {}
+            user_id = user.get("id") if isinstance(user, dict) else None
+            if isinstance(user_id, str) and user_id:
+                full = admin_client().get_user(user_id)
+                email = full.get("email")
+                if isinstance(email, str) and email.strip():
+                    return email.strip()
+        except Exception:
+            pass
+    return (fallback or "").strip()
 
 
 def _password_rotation_requested(conn, request_code: str) -> bool:
@@ -438,12 +499,18 @@ def _advance_status(conn, request_code: str, username: str, status: str) -> str:
 def _onboarding_payload(conn, request_code: str, username: str) -> dict[str, Any]:
     completed_steps = sorted(_completed_onboarding_steps(conn, request_code, username))
     password_rotation_requested = _password_rotation_requested(conn, request_code)
+    grandfathered, contact_email = _vaultwarden_grandfathered(conn, request_code, username)
+    recovery_email = _resolve_recovery_email(username, contact_email) if grandfathered else ""
     return {
         "required_steps": list(ONBOARDING_REQUIRED_STEPS),
         "optional_steps": sorted(ONBOARDING_OPTIONAL_STEPS),
         "completed_steps": completed_steps,
         "keycloak": {
             "password_rotation_requested": password_rotation_requested,
+        },
+        "vaultwarden": {
+            "grandfathered": grandfathered,
+            "recovery_email": recovery_email,
         },
     }
 
@@ -913,6 +980,7 @@ def register(app) -> None:
         code = (payload.get("request_code") or payload.get("code") or "").strip()
         step = (payload.get("step") or "").strip()
         completed = payload.get("completed")
+        vaultwarden_claim = bool(payload.get("vaultwarden_claim"))
 
         if not code:
             return jsonify({"error": "request_code is required"}), 400
@@ -922,6 +990,7 @@ def register(app) -> None:
             return jsonify({"error": "step is managed by keycloak"}), 400
 
         username = ""
+        token_groups: set[str] = set()
         bearer = request.headers.get("Authorization", "")
         if bearer:
             parts = bearer.split(None, 1)
@@ -935,11 +1004,14 @@ def register(app) -> None:
             except Exception:
                 return jsonify({"error": "invalid token"}), 401
             username = claims.get("preferred_username") or ""
+            groups = claims.get("groups")
+            if isinstance(groups, list):
+                token_groups = {g.lstrip("/") for g in groups if isinstance(g, str) and g}
 
         try:
             with connect() as conn:
                 row = conn.execute(
-                    "SELECT username, status FROM access_requests WHERE request_code = %s",
+                    "SELECT username, status, approval_flags, contact_email FROM access_requests WHERE request_code = %s",
                     (code,),
                 ).fetchone()
                 if not row:
@@ -956,6 +1028,8 @@ def register(app) -> None:
                     mark_done = completed
 
                 request_username = row.get("username") or ""
+                approval_flags = _normalize_flag_list(row.get("approval_flags"))
+                contact_email = (row.get("contact_email") or "").strip()
 
                 if mark_done:
                     prerequisites = ONBOARDING_STEP_PREREQUISITES.get(step, set())
@@ -965,6 +1039,17 @@ def register(app) -> None:
                         if missing:
                             return jsonify({"error": "step is blocked", "blocked_by": missing}), 409
                     if step == "vaultwarden_master_password":
+                        if vaultwarden_claim and not username:
+                            return jsonify({"error": "login required"}), 401
+                        grandfathered = (
+                            VAULTWARDEN_GRANDFATHERED_FLAG in approval_flags
+                            or VAULTWARDEN_GRANDFATHERED_FLAG in token_groups
+                            or _user_in_group(request_username, VAULTWARDEN_GRANDFATHERED_FLAG)
+                        )
+                        if vaultwarden_claim and not grandfathered:
+                            return jsonify({"error": "vaultwarden claim not allowed"}), 403
+                        if vaultwarden_claim and not admin_client().ready():
+                            return jsonify({"error": "keycloak admin unavailable"}), 503
                         try:
                             _request_keycloak_password_rotation(conn, code, request_username)
                         except Exception:
@@ -972,15 +1057,35 @@ def register(app) -> None:
                         if request_username and admin_client().ready():
                             try:
                                 now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                                if vaultwarden_claim:
+                                    recovery_email = _resolve_recovery_email(request_username, contact_email)
+                                    if not recovery_email:
+                                        return jsonify({"error": "recovery email missing"}), 409
+                                    admin_client().set_user_attribute(
+                                        request_username,
+                                        "vaultwarden_email",
+                                        recovery_email,
+                                    )
+                                    admin_client().set_user_attribute(
+                                        request_username,
+                                        "vaultwarden_status",
+                                        "grandfathered",
+                                    )
+                                    admin_client().set_user_attribute(
+                                        request_username,
+                                        "vaultwarden_synced_at",
+                                        now,
+                                    )
+                                else:
+                                    admin_client().set_user_attribute(
+                                        request_username,
+                                        "vaultwarden_status",
+                                        "already_present",
+                                    )
                                 admin_client().set_user_attribute(
                                     request_username,
                                     "vaultwarden_master_password_set_at",
                                     now,
-                                )
-                                admin_client().set_user_attribute(
-                                    request_username,
-                                    "vaultwarden_status",
-                                    "already_present",
                                 )
                             except Exception:
                                 return jsonify({"error": "failed to update vaultwarden status"}), 502

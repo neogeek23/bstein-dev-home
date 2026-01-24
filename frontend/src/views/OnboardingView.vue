@@ -177,6 +177,31 @@
 
               <p class="muted" v-if="step.description">{{ step.description }}</p>
 
+              <div
+                v-if="step.id === 'vaultwarden_master_password' && vaultwardenGrandfathered"
+                class="claim-box"
+              >
+                <p class="muted">
+                  Already have a Vaultwarden account? Claim it with
+                  <span class="mono">{{ vaultwardenRecoveryEmail || "your recovery email" }}</span>.
+                  This skips the invite flow and keeps your existing vault.
+                </p>
+                <button
+                  class="secondary"
+                  type="button"
+                  @click="claimVaultwarden"
+                  :disabled="
+                    loading ||
+                    vaultwardenClaiming ||
+                    !auth.authenticated ||
+                    isStepDone(step.id) ||
+                    isStepBlocked(step.id)
+                  "
+                >
+                  {{ vaultwardenClaiming ? "Claiming..." : "Claim existing account" }}
+                </button>
+              </div>
+
               <ul v-if="step.bullets && step.bullets.length" class="step-bullets">
                 <li v-for="bullet in step.bullets" :key="bullet">{{ bullet }}</li>
               </ul>
@@ -318,6 +343,7 @@ const guideShots = ref({});
 const guidePage = ref({});
 const lightboxShot = ref(null);
 const confirmingStepId = ref("");
+const vaultwardenClaiming = ref(false);
 
 const showPasswordCard = computed(() => Boolean(initialPassword.value || initialPasswordRevealedAt.value));
 const passwordRevealLocked = computed(() => Boolean(!initialPassword.value && initialPasswordRevealedAt.value));
@@ -326,6 +352,8 @@ const passwordRevealHint = computed(() =>
     ? "This password was already revealed and cannot be shown again. Ask an admin to reset it if you missed it."
     : "",
 );
+const vaultwardenGrandfathered = computed(() => Boolean(onboarding.value?.vaultwarden?.grandfathered));
+const vaultwardenRecoveryEmail = computed(() => onboarding.value?.vaultwarden?.recovery_email || "");
 
 const STEP_PREREQS = {
   vaultwarden_master_password: [],
@@ -912,7 +940,7 @@ async function toggleStep(stepId, event) {
   await setStepCompletion(stepId, checked);
 }
 
-async function setStepCompletion(stepId, completed) {
+async function setStepCompletion(stepId, completed, extra = {}) {
   if (!requestCode.value.trim()) {
     error.value = "Request code is missing.";
     return;
@@ -927,13 +955,13 @@ async function setStepCompletion(stepId, completed) {
     let resp = await requester("/api/access/request/onboarding/attest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ request_code: requestCode.value.trim(), step: stepId, completed }),
+      body: JSON.stringify({ request_code: requestCode.value.trim(), step: stepId, completed, ...extra }),
     });
     if ([401, 403].includes(resp.status) && requester === authFetch) {
       resp = await fetch("/api/access/request/onboarding/attest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request_code: requestCode.value.trim(), step: stepId, completed }),
+        body: JSON.stringify({ request_code: requestCode.value.trim(), step: stepId, completed, ...extra }),
       });
     }
     const data = await resp.json().catch(() => ({}));
@@ -984,6 +1012,18 @@ async function confirmStep(step) {
     error.value = err?.message || "Failed to confirm step";
   } finally {
     confirmingStepId.value = "";
+  }
+}
+
+async function claimVaultwarden() {
+  if (isStepDone("vaultwarden_master_password") || isStepBlocked("vaultwarden_master_password")) return;
+  vaultwardenClaiming.value = true;
+  try {
+    await setStepCompletion("vaultwarden_master_password", true, { vaultwarden_claim: true });
+  } catch (err) {
+    error.value = err?.message || "Failed to claim Vaultwarden account";
+  } finally {
+    vaultwardenClaiming.value = false;
   }
 }
 
@@ -1482,6 +1522,16 @@ button.copy:disabled {
 
 .step-links a:hover {
   text-decoration: underline;
+}
+
+.claim-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.2);
+  display: grid;
+  gap: 8px;
 }
 
 .step-actions {

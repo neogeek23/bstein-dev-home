@@ -272,3 +272,20 @@ class AccessRequestTests(TestCase):
         data = resp.get_json()
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(data.get("initial_password"), "temp-pass")
+
+    def test_onboarding_payload_includes_vaultwarden_grandfathered(self):
+        rows = {
+            "SELECT approval_flags": {
+                "approval_flags": ["vaultwarden_grandfathered"],
+                "contact_email": "alice@example.com",
+            }
+        }
+        conn = DummyConn(rows_by_query=rows)
+        with (
+            mock.patch.object(ar, "_completed_onboarding_steps", lambda *args, **kwargs: set()),
+            mock.patch.object(ar, "_password_rotation_requested", lambda *args, **kwargs: False),
+        ):
+            payload = ar._onboarding_payload(conn, "alice~CODE123", "alice")
+        vault = payload.get("vaultwarden") or {}
+        self.assertTrue(vault.get("grandfathered"))
+        self.assertEqual(vault.get("recovery_email"), "alice@example.com")
