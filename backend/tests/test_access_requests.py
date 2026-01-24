@@ -51,14 +51,12 @@ def dummy_connect(rows_by_query=None):
 class AccessRequestTests(TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.schema_patch = mock.patch("atlas_portal.app_factory.ensure_schema", lambda: None)
-        cls.schema_patch.start()
         cls.app = create_app()
         cls.client = cls.app.test_client()
 
     @classmethod
     def tearDownClass(cls):
-        cls.schema_patch.stop()
+        return None
 
     def setUp(self):
         self.configured_patch = mock.patch.object(ar, "configured", lambda: True)
@@ -289,3 +287,40 @@ class AccessRequestTests(TestCase):
         vault = payload.get("vaultwarden") or {}
         self.assertTrue(vault.get("grandfathered"))
         self.assertEqual(vault.get("recovery_email"), "alice@example.com")
+
+    def test_retry_request_fallback_updates_tasks(self):
+        rows = {"SELECT status": {"status": "accounts_building"}}
+        conn = DummyConn(rows_by_query=rows)
+
+        @contextmanager
+        def connect_override():
+            yield conn
+
+        with (
+            mock.patch.object(ar.ariadne_client, "enabled", lambda: False),
+            mock.patch.object(ar, "connect", lambda: connect_override()),
+            mock.patch.object(ar, "provision_access_request", lambda *_args, **_kwargs: None),
+        ):
+            resp = self.client.post(
+                "/api/access/request/retry",
+                data=json.dumps({"request_code": "alice~CODE123"}),
+                content_type="application/json",
+            )
+        data = resp.get_json()
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(data.get("ok"))
+        self.assertTrue(any("provision_attempted_at" in query for query, _params in conn.executed))
+
+    def test_retry_request_rejects_non_retryable(self):
+        rows = {"SELECT status": {"status": "ready"}}
+
+        with (
+            mock.patch.object(ar.ariadne_client, "enabled", lambda: False),
+            mock.patch.object(ar, "connect", lambda: dummy_connect(rows)),
+        ):
+            resp = self.client.post(
+                "/api/access/request/retry",
+                data=json.dumps({"request_code": "alice~CODE123"}),
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 409)

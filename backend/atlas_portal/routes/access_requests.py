@@ -971,6 +971,85 @@ def register(app) -> None:
         except Exception:
             return jsonify({"error": "failed to load status"}), 502
 
+    @app.route("/api/access/request/retry", methods=["POST"])
+    def request_access_retry() -> Any:
+        if not settings.ACCESS_REQUEST_ENABLED:
+            return jsonify({"error": "request access disabled"}), 503
+        if not configured():
+            return jsonify({"error": "server not configured"}), 503
+
+        ip = _client_ip()
+        if not rate_limit_allow(
+            ip,
+            key="access_request_retry",
+            limit=settings.ACCESS_REQUEST_STATUS_RATE_LIMIT,
+            window_sec=settings.ACCESS_REQUEST_STATUS_RATE_WINDOW_SEC,
+        ):
+            return jsonify({"error": "rate limited"}), 429
+
+        payload = request.get_json(silent=True) or {}
+        code = (payload.get("request_code") or payload.get("code") or "").strip()
+        tasks = payload.get("tasks")
+        task_list = [task for task in tasks if isinstance(task, str) and task.strip()] if isinstance(tasks, list) else []
+        if not code:
+            return jsonify({"error": "request_code is required"}), 400
+
+        if ariadne_client.enabled():
+            retry_payload = {"tasks": task_list} if task_list else None
+            return ariadne_client.proxy(
+                "POST",
+                f"/api/access/requests/{code}/retry",
+                payload=retry_payload,
+            )
+
+        try:
+            with connect() as conn:
+                row = conn.execute(
+                    "SELECT status FROM access_requests WHERE request_code = %s",
+                    (code,),
+                ).fetchone()
+                if not row:
+                    return jsonify({"error": "not found"}), 404
+                status = row.get("status") or ""
+                if status not in {"accounts_building", "approved"}:
+                    return jsonify({"error": "request not retryable"}), 409
+                conn.execute(
+                    "UPDATE access_requests SET provision_attempted_at = NULL WHERE request_code = %s",
+                    (code,),
+                )
+                if task_list:
+                    conn.execute(
+                        """
+                        UPDATE access_request_tasks
+                        SET status = 'pending',
+                            detail = 'retry requested',
+                            updated_at = NOW()
+                        WHERE request_code = %s
+                          AND task = ANY(%s::text[])
+                          AND status = 'error'
+                        """,
+                        (code, task_list),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        UPDATE access_request_tasks
+                        SET status = 'pending',
+                            detail = 'retry requested',
+                            updated_at = NOW()
+                        WHERE request_code = %s AND status = 'error'
+                        """,
+                        (code,),
+                    )
+        except Exception:
+            return jsonify({"error": "failed to retry request"}), 502
+
+        try:
+            provision_access_request(code)
+        except Exception:
+            pass
+        return jsonify({"ok": True, "status": "accounts_building"})
+
     @app.route("/api/access/request/onboarding/attest", methods=["POST"])
     def request_access_onboarding_attest() -> Any:
         if not configured():

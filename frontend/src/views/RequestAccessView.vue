@@ -176,6 +176,16 @@
           <p v-if="blocked" class="muted" style="margin-top: 10px;">
             One or more automation steps failed. Fix the error above, then check again.
           </p>
+          <div v-if="blocked" class="actions" style="margin-top: 10px;">
+            <button class="pill mono" type="button" :disabled="retrying" @click="retryProvisioning">
+              {{ retrying ? "Retrying..." : "Retry failed steps" }}
+            </button>
+            <span v-if="retryMessage" class="hint mono">{{ retryMessage }}</span>
+          </div>
+          <p v-if="blocked" class="muted" style="margin-top: 8px;">
+            If the error mentions rate limiting or a temporary outage, wait a few minutes and retry. If it keeps failing,
+            contact an admin.
+          </p>
         </div>
 
         <div
@@ -259,6 +269,8 @@ const status = ref("");
 const onboardingUrl = ref("");
 const tasks = ref([]);
 const blocked = ref(false);
+const retrying = ref(false);
+const retryMessage = ref("");
 const resending = ref(false);
 const resendMessage = ref("");
 const verifyMessage = ref("");
@@ -478,6 +490,34 @@ async function checkStatus() {
     blocked.value = false;
   } finally {
     checking.value = false;
+  }
+}
+
+async function retryProvisioning() {
+  if (retrying.value) return;
+  retryMessage.value = "";
+  const code = statusForm.request_code.trim();
+  if (!code) return;
+  retrying.value = true;
+  try {
+    const retryTasks = tasks.value
+      .filter((item) => item.status === "error")
+      .map((item) => item.task)
+      .filter(Boolean);
+    const resp = await fetch("/api/access/request/retry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ request_code: code, tasks: retryTasks }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || resp.statusText || `status ${resp.status}`);
+    retryMessage.value = "Retry requested. Check again in a moment.";
+    await checkStatus();
+  } catch (err) {
+    retryMessage.value = err?.message || "Retry request failed.";
+  } finally {
+    retrying.value = false;
   }
 }
 
