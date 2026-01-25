@@ -1147,6 +1147,13 @@ def register(app) -> None:
                         missing = sorted(prerequisites - current_completed)
                         if missing:
                             return jsonify({"error": "step is blocked", "blocked_by": missing}), 409
+                    if step in {"vaultwarden_master_password", "vaultwarden_store_temp_password"}:
+                        if not _password_rotation_requested(conn, code):
+                            try:
+                                _request_keycloak_password_rotation(conn, code, request_username)
+                            except Exception:
+                                return jsonify({"error": "failed to request keycloak password rotation"}), 502
+
                     if step == "vaultwarden_master_password":
                         if vaultwarden_claim and not username:
                             return jsonify({"error": "login required"}), 401
@@ -1159,10 +1166,6 @@ def register(app) -> None:
                             return jsonify({"error": "vaultwarden claim not allowed"}), 403
                         if vaultwarden_claim and not admin_client().ready():
                             return jsonify({"error": "keycloak admin unavailable"}), 503
-                        try:
-                            _request_keycloak_password_rotation(conn, code, request_username)
-                        except Exception:
-                            return jsonify({"error": "failed to request keycloak password rotation"}), 502
                         if request_username and admin_client().ready():
                             try:
                                 now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

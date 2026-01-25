@@ -116,6 +116,10 @@
         </ol>
 
         <div v-if="requestUsername || initialPassword" class="credential-card">
+          <div class="credential-head">
+            <h4>Keycloak temporary credentials</h4>
+            <p class="muted">Use these to sign in to Nextcloud, Element, and any Keycloak-protected services.</p>
+          </div>
           <div class="credential-grid">
             <div class="credential-field">
               <span class="label mono">Username</span>
@@ -207,7 +211,7 @@
               </div>
 
               <details v-if="step.guide" class="guide-details" :open="shouldOpenGuide(step, activeSection)">
-                <summary class="mono">Photo guide</summary>
+                <summary class="mono guide-summary">Photo guide</summary>
                 <div v-if="guideGroups(step).length" class="guide-groups">
                   <div v-for="group in guideGroups(step)" :key="group.id" class="guide-group">
                     <h4 v-if="group.title" class="mono guide-title">{{ group.title }}</h4>
@@ -358,7 +362,9 @@ const vaultwardenLoginEmail = computed(() => {
   }
   return "your @bstein.dev address";
 });
+const vaultwardenLoginEmailLower = computed(() => (vaultwardenLoginEmail.value || "").toLowerCase());
 const mailAddress = computed(() => (requestUsername.value ? `${requestUsername.value}@bstein.dev` : "your @bstein.dev address"));
+const mailAddressLower = computed(() => (mailAddress.value || "").toLowerCase());
 
 const STEP_PREREQS = {
   vaultwarden_master_password: [],
@@ -750,16 +756,16 @@ function isStepBlocked(stepId) {
 
 function stepNote(step) {
   if (step.id === "vaultwarden_master_password") {
-    return `Vaultwarden uses an email login. Use ${vaultwardenLoginEmail.value} to sign in.`;
+    return `Vaultwarden uses an email login. Use ${vaultwardenLoginEmailLower.value} to sign in.`;
   }
   if (step.id === "vaultwarden_store_temp_password") {
     return "Store the temporary Keycloak password in Vaultwarden so you can rotate it safely later.";
   }
   if (step.id === "firefly_password_rotated") {
-    return `Firefly uses an email login. Use ${mailAddress.value} to sign in.`;
+    return `Firefly uses an email login. Use ${mailAddressLower.value} to sign in.`;
   }
   if (step.id === "mail_client_setup") {
-    return `Your mailbox address is ${mailAddress.value}.`;
+    return `Your mailbox address is ${mailAddressLower.value}.`;
   }
   return "";
 }
@@ -1479,6 +1485,15 @@ button.copy:disabled {
   background: rgba(0, 0, 0, 0.2);
 }
 
+.credential-head {
+  margin-bottom: 10px;
+}
+
+.credential-head h4 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
 .credential-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -1647,6 +1662,33 @@ button.copy:disabled {
   margin-top: 10px;
 }
 
+.guide-summary {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(92, 214, 167, 0.5);
+  background: rgba(92, 214, 167, 0.15);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.guide-summary::after {
+  content: "Tap to open";
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.guide-details[open] .guide-summary::after {
+  content: "Tap to close";
+}
+
+.guide-summary::-webkit-details-marker {
+  display: none;
+}
+
 .guide-groups {
   display: grid;
   gap: 12px;
@@ -1806,8 +1848,39 @@ button.copy:disabled {
 }
 
 @media (max-width: 720px) {
+  .page {
+    padding: 24px 16px 56px;
+  }
+
   .status-form {
     flex-direction: column;
+  }
+
+  .onboarding-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .credential-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .step-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .auto-pill {
+    margin-left: 0;
+  }
+
+  .section-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .step-actions {
+    justify-content: flex-start;
   }
 
   .section-actions {

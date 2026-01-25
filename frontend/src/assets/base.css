@@ -52,3 +52,9 @@ p {
 .page > section + section {
   margin-top: 32px;
 }
+
+@media (max-width: 720px) {
+  .page {
+    padding: 24px 16px 56px;
+  }
+}

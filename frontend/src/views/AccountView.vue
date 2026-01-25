@@ -498,6 +498,7 @@ const vaultwardenOrder = computed(() => (vaultwardenReady.value ? 3 : 0));
 const doLogin = () => login("/account");
 
 const copied = reactive({});
+const normalizeEmail = (value) => (typeof value === "string" ? value.toLowerCase() : "");
 onMounted(() => {
   if (auth.ready && auth.authenticated) {
     refreshOverview();
@@ -555,22 +556,22 @@ async function refreshOverview() {
     }
     const data = await resp.json();
     mailu.status = data.mailu?.status || "ready";
-    mailu.username = data.mailu?.username || auth.email || auth.username;
+    mailu.username = normalizeEmail(data.mailu?.username) || normalizeEmail(auth.email) || auth.username;
     mailu.currentPassword = data.mailu?.app_password || "";
     nextcloudMail.status = data.nextcloud_mail?.status || "unknown";
-    nextcloudMail.primaryEmail = data.nextcloud_mail?.primary_email || "";
+    nextcloudMail.primaryEmail = normalizeEmail(data.nextcloud_mail?.primary_email) || "";
     nextcloudMail.accountCount = data.nextcloud_mail?.account_count || "";
     nextcloudMail.syncedAt = data.nextcloud_mail?.synced_at || "";
     wger.status = data.wger?.status || "unknown";
-    wger.username = data.wger?.username || mailu.username || auth.username;
+    wger.username = normalizeEmail(data.wger?.username) || mailu.username || auth.username;
     wger.password = data.wger?.password || "";
     wger.passwordUpdatedAt = data.wger?.password_updated_at || "";
     firefly.status = data.firefly?.status || "unknown";
-    firefly.username = data.firefly?.username || mailu.username || auth.username;
+    firefly.username = normalizeEmail(data.firefly?.username) || mailu.username || auth.username;
     firefly.password = data.firefly?.password || "";
     firefly.passwordUpdatedAt = data.firefly?.password_updated_at || "";
     vaultwarden.status = data.vaultwarden?.status || "unknown";
-    vaultwarden.username = data.vaultwarden?.username || mailu.username || auth.username;
+    vaultwarden.username = normalizeEmail(data.vaultwarden?.username) || mailu.username || auth.username;
     vaultwarden.syncedAt = data.vaultwarden?.synced_at || "";
     jellyfin.status = data.jellyfin?.status || "ready";
     jellyfin.username = data.jellyfin?.username || auth.username;
@@ -778,7 +779,12 @@ async function syncNextcloudMail() {
     if (!resp.ok) throw new Error(data.error || `status ${resp.status}`);
     await refreshOverview();
   } catch (err) {
-    nextcloudMail.error = formatActionError(err, "Sync failed");
+    const message = formatActionError(err, "Sync failed");
+    if (message.toLowerCase().includes("ariadne is busy")) {
+      nextcloudMail.error = "Ariadne is busy. Refresh in a moment; the sync may have completed.";
+    } else {
+      nextcloudMail.error = message;
+    }
   } finally {
     nextcloudMail.syncing = false;
   }
@@ -1087,6 +1093,42 @@ button.primary {
 
   .account-column .module {
     flex: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 24px 16px 56px;
+  }
+
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .hero-actions {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+
+  .row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .secret-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .req-row {
+    grid-template-columns: 1fr;
   }
 }
 
