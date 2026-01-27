@@ -33,7 +33,7 @@
         <div v-for="(msg, idx) in messages" :key="idx" :class="['chat-row', msg.role]">
           <div class="bubble" :class="{ streaming: msg.streaming }">
             <div class="role mono">{{ msg.role === 'assistant' ? 'Atlas AI' : 'you' }}</div>
-            <p>{{ msg.content }}</p>
+            <p class="message">{{ msg.content }}</p>
             <div v-if="msg.streaming" class="meta mono typing">streaming…</div>
             <div v-else-if="msg.latency_ms" class="meta mono">{{ msg.latency_ms }} ms</div>
           </div>
@@ -296,6 +296,10 @@ async function copyCurl() {
   border-radius: 12px;
   border: 1px solid var(--card-border);
   background: rgba(255, 255, 255, 0.04);
+}
+.message {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .bubble.streaming {
   border-color: rgba(0, 229, 197, 0.4);
