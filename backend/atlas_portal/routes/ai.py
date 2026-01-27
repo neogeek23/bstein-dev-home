@@ -23,6 +23,11 @@ def register(app) -> None:
         if not user_message:
             return jsonify({"error": "message required"}), 400
 
+        atlasbot_reply = _atlasbot_answer(user_message)
+        if atlasbot_reply:
+            elapsed_ms = int((time.time() - started) * 1000)
+            return jsonify({"reply": atlasbot_reply, "latency_ms": elapsed_ms, "source": "atlasbot"})
+
         messages: list[dict[str, str]] = []
         if settings.AI_CHAT_SYSTEM_PROMPT:
             messages.append({"role": "system", "content": settings.AI_CHAT_SYSTEM_PROMPT})
@@ -56,6 +61,25 @@ def register(app) -> None:
         return jsonify(meta)
 
     _start_keep_warm()
+
+
+def _atlasbot_answer(message: str) -> str:
+    endpoint = settings.AI_ATLASBOT_ENDPOINT
+    if not endpoint:
+        return ""
+    headers: dict[str, str] = {}
+    if settings.AI_ATLASBOT_TOKEN:
+        headers["X-Internal-Token"] = settings.AI_ATLASBOT_TOKEN
+    try:
+        with httpx.Client(timeout=settings.AI_ATLASBOT_TIMEOUT_SEC) as client:
+            resp = client.post(endpoint, json={"prompt": message}, headers=headers)
+            if resp.status_code != 200:
+                return ""
+            data = resp.json()
+            answer = (data.get("answer") or "").strip()
+            return answer
+    except (httpx.RequestError, ValueError):
+        return ""
 
 
 def _discover_ai_meta() -> dict[str, str]:
@@ -136,4 +160,3 @@ def _start_keep_warm() -> None:
                 continue
 
     threading.Thread(target=loop, daemon=True, name="ai-keep-warm").start()
-
