@@ -117,6 +117,21 @@ const draft = ref("");
 const sending = ref(false);
 const chatWindow = ref(null);
 const copied = ref(false);
+const conversationIds = reactive({});
+
+function ensureConversationId(profile) {
+  if (conversationIds[profile]) return conversationIds[profile];
+  const key = `atlas-ai-conversation:${profile}`;
+  let value = localStorage.getItem(key);
+  if (!value) {
+    const suffix =
+      typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Math.random()}`.slice(2);
+    value = `${profile}-${Date.now()}-${suffix}`;
+    localStorage.setItem(key, value);
+  }
+  conversationIds[profile] = value;
+  return value;
+}
 
 onMounted(() => fetchMeta(activeProfile.value));
 watch(activeProfile, (profile) => fetchMeta(profile));
@@ -157,11 +172,12 @@ async function sendMessage() {
 
   try {
     const history = state.messages.filter((m) => !m.streaming).map((m) => ({ role: m.role, content: m.content }));
+    const conversation_id = ensureConversationId(activeProfile.value);
     const start = performance.now();
     const resp = await fetch(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, history, profile: activeProfile.value }),
+      body: JSON.stringify({ message: text, history, profile: activeProfile.value, conversation_id }),
     });
     const contentType = resp.headers.get("content-type") || "";
 
