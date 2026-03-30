@@ -87,7 +87,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const profiles = [
   { id: "atlas-quick", label: "Atlas Quick" },
   { id: "atlas-smart", label: "Atlas Smart" },
-  { id: "stock-ai", label: "Stock AI" },
+  { id: "atlas-genius", label: "Atlas Genius" },
 ];
 const activeProfile = ref("atlas-quick");
 const profileState = reactive(
