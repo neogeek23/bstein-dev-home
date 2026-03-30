@@ -65,15 +65,23 @@ def _atlasbot_answer(message: str, mode: str, conversation_id: str) -> str:
         payload = {"prompt": message, "mode": mode}
         if conversation_id:
             payload["conversation_id"] = conversation_id
-        with httpx.Client(timeout=settings.AI_ATLASBOT_TIMEOUT_SEC) as client:
+        with httpx.Client(timeout=_atlasbot_timeout_sec(mode)) as client:
             resp = client.post(endpoint, json=payload, headers=headers)
             if resp.status_code != 200:
                 return ""
             data = resp.json()
-            answer = (data.get("answer") or "").strip()
+            answer = (data.get("reply") or data.get("answer") or "").strip()
             return answer
     except (httpx.RequestError, ValueError):
         return ""
+
+
+def _atlasbot_timeout_sec(mode: str) -> float:
+    if mode == "genius":
+        return settings.AI_ATLASBOT_TIMEOUT_GENIUS_SEC
+    if mode == "smart":
+        return settings.AI_ATLASBOT_TIMEOUT_SMART_SEC
+    return settings.AI_ATLASBOT_TIMEOUT_QUICK_SEC
 
 
 def _discover_ai_meta(profile: str) -> dict[str, str]:
