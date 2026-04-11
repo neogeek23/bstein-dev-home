@@ -8,6 +8,12 @@ _RATE_BUCKETS: dict[str, dict[str, list[float]]] = {}
 
 
 def rate_limit_allow(ip: str, *, key: str, limit: int, window_sec: int) -> bool:
+    """Return whether a request bucket still has capacity.
+
+    WHY: access-request endpoints need a simple in-process guard that is easy to
+    exercise in tests and cheap to apply before any heavier work starts.
+    """
+
     if limit <= 0:
         return True
     now = time.time()

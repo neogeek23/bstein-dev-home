@@ -11,6 +11,12 @@ from .routes import access_requests, account, admin_access, ai, auth_config, hea
 
 
 def create_app() -> Flask:
+    """Build the Flask app with API routes and SPA fallback handling.
+
+    WHY: the portal needs a single assembly point so the API, auth routes, and
+    frontend fallback all stay wired the same way in Flask, tests, and Jenkins.
+    """
+
     app = Flask(__name__, static_folder="../frontend/dist", static_url_path="")
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
     CORS(app, resources={r"/api/*": {"origins": "*"}})
@@ -27,6 +33,8 @@ def create_app() -> Flask:
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
     def serve_frontend(path: str) -> Any:
+        """Serve the compiled SPA assets or return a JSON build hint."""
+
         dist_path = Path(app.static_folder)
         index_path = dist_path / "index.html"
 

@@ -1,3 +1,9 @@
+/**
+ * Return the static Atlas and Oceanus hardware inventory used as fallback data.
+ *
+ * WHY: the home page needs stable content when live cluster data cannot be
+ * fetched during startup or testing.
+ */
 export function fallbackHardware() {
   return {
     clusters: [
@@ -39,6 +45,11 @@ export function fallbackHardware() {
   };
 }
 
+/**
+ * Return the curated service catalog shown on the home page when live data is absent.
+ *
+ * WHY: the service grid must stay useful without a live backend response.
+ */
 export function fallbackServices() {
   return {
     services: [
@@ -262,6 +273,11 @@ export function fallbackServices() {
   };
 }
 
+/**
+ * Return the static ingress and egress relationships that power the network diagram.
+ *
+ * WHY: the topology diagram needs deterministic fallback data for offline runs.
+ */
 export function fallbackNetwork() {
   return {
     ingress: [
@@ -297,6 +313,12 @@ export function fallbackNetwork() {
   };
 }
 
+/**
+ * Return the Atlas metrics summary card content used on the overview page.
+ *
+ * WHY: the metrics cards should still render a coherent overview if live
+ * dashboard links are unavailable.
+ */
 export function fallbackMetrics() {
   return {
     dashboard: "https://metrics.bstein.dev",
@@ -304,7 +326,16 @@ export function fallbackMetrics() {
   };
 }
 
-export function buildHardwareDiagram(data) {
+/**
+ * Render the hardware topology diagram used on the home page.
+ *
+ * WHY: the landing page needs a deterministic Mermaid diagram even before
+ * live cluster state is available.
+ *
+ * @param {object} _data - Live hardware state, accepted for future shaping.
+ * @returns {string} Mermaid flowchart text for the Atlas hardware overview.
+ */
+export function buildHardwareDiagram(_data) {
   return `
 flowchart TB
   subgraph TitanLab["Titan Lab (25 nodes)"]
@@ -370,6 +401,12 @@ flowchart TB
 `;
 }
 
+/**
+ * Render the ingress and auth sequence for the portal network flow.
+ *
+ * WHY: the home page should explain request routing without depending on live
+ * cluster state.
+ */
 export function buildNetworkDiagram() {
   return `
 sequenceDiagram
@@ -394,6 +431,12 @@ sequenceDiagram
 `;
 }
 
+/**
+ * Render the delivery pipeline from developer push to Flux reconciliation.
+ *
+ * WHY: the overview page needs a compact visual of the release path even when
+ * the CI backend is not reachable.
+ */
 export function buildPipelineDiagram() {
   return `
 flowchart LR

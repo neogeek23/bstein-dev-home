@@ -18,7 +18,27 @@ export const auth = reactive({
 let keycloak = null;
 let initPromise = null;
 
-function normalizeGroups(groups) {
+/**
+ * Build a Keycloak client for the current environment.
+ *
+ * WHY: tests need to inject a predictable client without changing the runtime
+ * behavior for the browser.
+ */
+export function createKeycloak(config) {
+  const factory = globalThis.__ATLAS_KEYCLOAK_FACTORY__;
+  if (typeof factory === "function") return factory(config);
+  const ctor = globalThis.__ATLAS_KEYCLOAK_CONSTRUCTOR__;
+  if (typeof ctor === "function") return new ctor(config);
+  return new Keycloak(config);
+}
+
+/**
+ * Normalize Keycloak groups into the format the UI expects.
+ *
+ * @param {unknown} groups - Raw group list from the access token.
+ * @returns {string[]} A cleaned list of group names without leading slashes.
+ */
+export function normalizeGroups(groups) {
   if (!Array.isArray(groups)) return [];
   return groups
     .filter((g) => typeof g === "string")
@@ -26,6 +46,12 @@ function normalizeGroups(groups) {
     .filter(Boolean);
 }
 
+/**
+ * Refresh the reactive auth state from the current Keycloak token.
+ *
+ * WHY: the UI reads from a shared reactive object, so a token refresh needs to
+ * update all dependent fields in one place.
+ */
 function updateFromToken() {
   const parsed = keycloak?.tokenParsed || {};
   auth.authenticated = Boolean(keycloak?.authenticated);
@@ -35,6 +61,11 @@ function updateFromToken() {
   auth.groups = normalizeGroups(parsed.groups);
 }
 
+/**
+ * Initialize Keycloak session probing and populate the reactive auth state.
+ *
+ * @returns {Promise<void>} A singleton promise so callers can await startup.
+ */
 export async function initAuth() {
   if (initPromise) return initPromise;
 
@@ -51,7 +82,7 @@ export async function initAuth() {
 
       if (!auth.enabled) return;
 
-      keycloak = new Keycloak({
+      keycloak = createKeycloak({
         url: cfg.url,
         realm: cfg.realm,
         clientId: cfg.client_id,
@@ -92,6 +123,10 @@ export async function initAuth() {
   return initPromise;
 }
 
+/**
+ * Open the Keycloak login flow and preserve the current location as the return
+ * target.
+ */
 export async function login(
   redirectPath = window.location.pathname + window.location.search + window.location.hash,
   loginHint = "",
@@ -105,11 +140,21 @@ export async function login(
   await keycloak.login(options);
 }
 
+/**
+ * Log the current user out of Keycloak and return them to the portal root.
+ */
 export async function logout() {
   if (!keycloak) return;
   await keycloak.logout({ redirectUri: window.location.origin });
 }
 
+/**
+ * Perform a fetch with the current bearer token attached when available.
+ *
+ * @param {string} url - Target URL.
+ * @param {RequestInit} options - Standard fetch options.
+ * @returns {Promise<Response>} The browser fetch response.
+ */
 export async function authFetch(url, options = {}) {
   const headers = new Headers(options.headers || {});
   if (keycloak?.authenticated) {

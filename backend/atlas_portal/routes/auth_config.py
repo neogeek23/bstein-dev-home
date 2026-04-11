@@ -9,8 +9,12 @@ from .. import settings
 
 
 def register(app) -> None:
+    """Expose the login URLs the frontend needs for auth state rendering."""
+
     @app.route("/api/auth/config", methods=["GET"])
     def auth_config() -> Any:
+        """Render the auth configuration payload consumed by the SPA."""
+
         if not settings.KEYCLOAK_ENABLED:
             return jsonify({"enabled": False})
 

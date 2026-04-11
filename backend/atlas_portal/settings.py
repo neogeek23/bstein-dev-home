@@ -4,6 +4,8 @@ import os
 
 
 def _env_bool(name: str, default: str = "false") -> bool:
+    """Parse a truthy environment variable with the repo's boolean semantics."""
+
     return os.getenv(name, default).lower() in ("1", "true", "yes")
 
 

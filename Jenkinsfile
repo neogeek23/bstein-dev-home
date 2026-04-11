@@ -51,6 +51,13 @@ spec:
       volumeMounts:
         - name: workspace-volume
           mountPath: /home/jenkins/agent
+    - name: frontend
+      image: mcr.microsoft.com/playwright:v1.51.0-jammy
+      command: ["cat"]
+      tty: true
+      volumeMounts:
+        - name: workspace-volume
+          mountPath: /home/jenkins/agent
   volumes:
     - name: workspace-volume
       emptyDir: {}
@@ -176,8 +183,40 @@ spec:
             set -euo pipefail
             mkdir -p build
             export PYTHONPATH="${WORKSPACE}/backend:${PYTHONPATH:-}"
-            python -m pip install --no-cache-dir -r backend/requirements.txt pytest pytest-mock
-            python -m pytest backend/tests -q --junitxml=build/junit-backend.xml
+            python -m pip install --no-cache-dir -r backend/requirements.txt -r backend/requirements-dev.txt
+            python -m pytest backend/tests -q --cov=backend/atlas_portal --cov-report=xml:build/backend-coverage.xml --junitxml=build/junit-backend.xml
+          '''
+        }
+      }
+    }
+
+    stage('Frontend tests') {
+      steps {
+        container('frontend') {
+          sh '''
+            set -euo pipefail
+            mkdir -p build
+            cd frontend
+            npm ci
+            npm run lint
+            npm run test:unit
+            npm run test:component
+            npm run test:e2e
+          '''
+        }
+      }
+    }
+
+    stage('Unified quality gate') {
+      steps {
+        container('tester') {
+          sh '''
+            set -euo pipefail
+            export PYTHONPATH="${WORKSPACE}:${PYTHONPATH:-}"
+            python -m testing.ci.quality_gate \
+              --backend-coverage build/backend-coverage.xml \
+              --frontend-coverage frontend/coverage/coverage-summary.json \
+              --report build/quality-gate.json
           '''
         }
       }
@@ -225,66 +264,12 @@ spec:
       container('tester') {
         sh '''
           set -euo pipefail
-          export QUALITY_STATUS=ok
-          python - <<'PY'
-import os
-import re
-import urllib.request
-import xml.etree.ElementTree as ET
-from pathlib import Path
-
-suite = os.environ.get("SUITE_NAME", "bstein-home")
-status = os.environ.get("QUALITY_STATUS", "failed")
-gateway = os.environ.get("PUSHGATEWAY_URL", "http://platform-quality-gateway.monitoring.svc.cluster.local:9091").rstrip("/")
-text = urllib.request.urlopen(f"{gateway}/metrics", timeout=10).read().decode("utf-8", errors="replace")
-
-def counter(name: str) -> float:
-    pattern = re.compile(
-        rf'^platform_quality_gate_runs_total\\{{[^}}]*job="platform-quality-ci"[^}}]*suite="{re.escape(suite)}"[^}}]*status="{name}"[^}}]*\\}}\\s+([0-9]+(?:\\.[0-9]+)?)$',
-        re.M,
-    )
-    match = pattern.search(text)
-    return float(match.group(1)) if match else 0.0
-
-ok = counter("ok")
-failed = counter("failed")
-if status == "ok":
-    ok += 1
-else:
-    failed += 1
-
-totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
-junit_path = Path("build/junit-backend.xml")
-if junit_path.exists():
-    root = ET.parse(junit_path).getroot()
-    suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite")) if root.tag == "testsuites" else []
-    for node in suites:
-        for key in totals:
-            raw = node.attrib.get(key) or "0"
-            try:
-                totals[key] += int(float(raw))
-            except ValueError:
-                pass
-passed = max(totals["tests"] - totals["failures"] - totals["errors"] - totals["skipped"], 0)
-
-payload = (
-    "# TYPE platform_quality_gate_runs_total counter\\n"
-    f'platform_quality_gate_runs_total{{suite="{suite}",status="ok"}} {int(ok)}\\n'
-    f'platform_quality_gate_runs_total{{suite="{suite}",status="failed"}} {int(failed)}\\n'
-    "# TYPE bstein_home_quality_gate_tests_total gauge\\n"
-    f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="passed"}} {passed}\\n'
-    f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="failed"}} {totals["failures"]}\\n'
-    f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="error"}} {totals["errors"]}\\n'
-    f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="skipped"}} {totals["skipped"]}\\n'
-)
-req = urllib.request.Request(
-    f"{gateway}/metrics/job/platform-quality-ci/suite/{suite}",
-    data=payload.encode("utf-8"),
-    method="POST",
-    headers={"Content-Type": "text/plain"},
-)
-urllib.request.urlopen(req, timeout=10).read()
-PY
+          python -m testing.ci.publish_metrics \
+            --gateway "${PUSHGATEWAY_URL}" \
+            --suite "${SUITE_NAME}" \
+            --job platform-quality-ci \
+            --status ok \
+            --junit build/junit-backend.xml build/junit-frontend-unit.xml build/junit-frontend-component.xml build/junit-frontend-e2e.xml
         '''
       }
     }
@@ -292,66 +277,12 @@ PY
       container('tester') {
         sh '''
           set -euo pipefail
-          export QUALITY_STATUS=failed
-          python - <<'PY'
-import os
-import re
-import urllib.request
-import xml.etree.ElementTree as ET
-from pathlib import Path
-
-suite = os.environ.get("SUITE_NAME", "bstein-home")
-status = os.environ.get("QUALITY_STATUS", "failed")
-gateway = os.environ.get("PUSHGATEWAY_URL", "http://platform-quality-gateway.monitoring.svc.cluster.local:9091").rstrip("/")
-text = urllib.request.urlopen(f"{gateway}/metrics", timeout=10).read().decode("utf-8", errors="replace")
-
-def counter(name: str) -> float:
-    pattern = re.compile(
-        rf'^platform_quality_gate_runs_total\\{{[^}}]*job="platform-quality-ci"[^}}]*suite="{re.escape(suite)}"[^}}]*status="{name}"[^}}]*\\}}\\s+([0-9]+(?:\\.[0-9]+)?)$',
-        re.M,
-    )
-    match = pattern.search(text)
-    return float(match.group(1)) if match else 0.0
-
-ok = counter("ok")
-failed = counter("failed")
-if status == "ok":
-    ok += 1
-else:
-    failed += 1
-
-totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
-junit_path = Path("build/junit-backend.xml")
-if junit_path.exists():
-    root = ET.parse(junit_path).getroot()
-    suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite")) if root.tag == "testsuites" else []
-    for node in suites:
-        for key in totals:
-            raw = node.attrib.get(key) or "0"
-            try:
-                totals[key] += int(float(raw))
-            except ValueError:
-                pass
-passed = max(totals["tests"] - totals["failures"] - totals["errors"] - totals["skipped"], 0)
-
-payload = (
-    "# TYPE platform_quality_gate_runs_total counter\\n"
-    f'platform_quality_gate_runs_total{{suite="{suite}",status="ok"}} {int(ok)}\\n'
-    f'platform_quality_gate_runs_total{{suite="{suite}",status="failed"}} {int(failed)}\\n'
-    "# TYPE bstein_home_quality_gate_tests_total gauge\\n"
-    f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="passed"}} {passed}\\n'
-    f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="failed"}} {totals["failures"]}\\n'
-    f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="error"}} {totals["errors"]}\\n'
-    f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="skipped"}} {totals["skipped"]}\\n'
-)
-req = urllib.request.Request(
-    f"{gateway}/metrics/job/platform-quality-ci/suite/{suite}",
-    data=payload.encode("utf-8"),
-    method="POST",
-    headers={"Content-Type": "text/plain"},
-)
-urllib.request.urlopen(req, timeout=10).read()
-PY
+          python -m testing.ci.publish_metrics \
+            --gateway "${PUSHGATEWAY_URL}" \
+            --suite "${SUITE_NAME}" \
+            --job platform-quality-ci \
+            --status failed \
+            --junit build/junit-backend.xml build/junit-frontend-unit.xml build/junit-frontend-component.xml build/junit-frontend-e2e.xml
         '''
       }
     }
@@ -360,7 +291,7 @@ PY
         def props = fileExists('build.env') ? readProperties(file: 'build.env') : [:]
         echo "Build complete for ${props['SEMVER'] ?: env.VERSION_TAG}"
       }
-      archiveArtifacts artifacts: 'build/junit-backend.xml', allowEmptyArchive: true
+      archiveArtifacts artifacts: 'build/junit-backend.xml,build/junit-frontend-unit.xml,build/junit-frontend-component.xml,build/junit-frontend-e2e.xml,build/quality-gate.json', allowEmptyArchive: true
     }
   }
 }

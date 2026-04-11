@@ -99,7 +99,9 @@ const atlasPillClass = computed(() => (props.labStatus?.atlas?.up ? "pill-ok" : 
 const oceanusPillClass = computed(() => (props.labStatus?.oceanus?.up ? "pill-ok" : "pill-bad"));
 
 const metricItems = computed(() => {
-  const items = [
+  const items = props.metricsData?.items?.length
+    ? props.metricsData.items
+    : [
     { label: "Lab nodes", value: "26", note: "Workers: 8 rpi5s, 8 rpi4s, 2 jetsons,\n\t\t\t\t 1 minipc\nControl plane: 3 rpi5\nDedicated Hosts: oceanus, titan-db,\n\t\t\t\t\t\t\t\t tethys, theia" },
     { label: "CPU cores", value: "142", note: "32 arm64 cores @ 1.5Ghz\n12 arm64 cores @ 1.9Ghz\n52 arm64 cores @ 2.4Ghz\n10 amd64 cores @ 5.00Ghz\n12 amd64 cores @ 4.67Ghz\n24 amd64 cores @ 4.04Ghz" },
     {
@@ -108,7 +110,7 @@ const metricItems = computed(() => {
       note: "64GB  Raspberry Pi 4\n104GB Raspberry Pi 5\n32GB  NVIDIA Jetson Xavier\n352GB AMD64 Chipsets",
     },
     { label: "Storage", value: "80 TB", note: "astreae: 32GB/4xRPI4\nasteria: 48GB/4xRPI4" },
-  ];
+    ];
   return items.map((item) => ({
     ...item,
     note: item.note ? item.note.replaceAll("\t", "    ") : "",
@@ -127,6 +129,15 @@ const hardwareDiagram = computed(() => buildHardwareDiagram(props.labData || {})
 const networkDiagram = computed(() => buildNetworkDiagram(props.networkData || {}));
 const pipelineDiagram = computed(() => buildPipelineDiagram());
 
+/**
+ * Pick a friendly emoji icon for a service name.
+ *
+ * WHY: the service grid should stay readable even when upstream service data
+ * omits a custom icon, so the default icon needs to be deterministic.
+ *
+ * @param {string} name - Service display name.
+ * @returns {string} Emoji used in the service grid card.
+ */
 function pickIcon(name) {
   const h = name.toLowerCase();
   if (h.includes("nextcloud")) return "☁️";
