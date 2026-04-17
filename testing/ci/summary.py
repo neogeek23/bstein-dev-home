@@ -63,7 +63,15 @@ def read_pushgateway_counters(text: str, *, suite: str, job: str) -> dict[str, f
     return counters
 
 
-def render_payload(*, suite: str, ok: int, failed: int, summary: RunSummary) -> str:
+def render_payload(
+    *,
+    suite: str,
+    ok: int,
+    failed: int,
+    summary: RunSummary,
+    workspace_line_coverage_percent: float = 0.0,
+    source_lines_over_500: int = 0,
+) -> str:
     """Render the Pushgateway payload for the quality-gate counters."""
 
     return (
@@ -75,10 +83,23 @@ def render_payload(*, suite: str, ok: int, failed: int, summary: RunSummary) -> 
         f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="failed"}} {summary.failures}\n'
         f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="error"}} {summary.errors}\n'
         f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="skipped"}} {summary.skipped}\n'
+        "# TYPE platform_quality_gate_workspace_line_coverage_percent gauge\n"
+        f'platform_quality_gate_workspace_line_coverage_percent{{suite="{suite}"}} {workspace_line_coverage_percent:.3f}\n'
+        "# TYPE platform_quality_gate_source_lines_over_500_total gauge\n"
+        f'platform_quality_gate_source_lines_over_500_total{{suite="{suite}"}} {int(source_lines_over_500)}\n'
     )
 
 
-def publish_quality_metrics(*, gateway: str, suite: str, job: str, status: str, summary: RunSummary) -> None:
+def publish_quality_metrics(
+    *,
+    gateway: str,
+    suite: str,
+    job: str,
+    status: str,
+    summary: RunSummary,
+    workspace_line_coverage_percent: float = 0.0,
+    source_lines_over_500: int = 0,
+) -> None:
     """Publish run and test totals to Pushgateway."""
 
     gateway = gateway.rstrip("/")
@@ -89,7 +110,14 @@ def publish_quality_metrics(*, gateway: str, suite: str, job: str, status: str, 
     else:
         counters["failed"] += 1
 
-    payload = render_payload(suite=suite, ok=int(counters["ok"]), failed=int(counters["failed"]), summary=summary)
+    payload = render_payload(
+        suite=suite,
+        ok=int(counters["ok"]),
+        failed=int(counters["failed"]),
+        summary=summary,
+        workspace_line_coverage_percent=workspace_line_coverage_percent,
+        source_lines_over_500=source_lines_over_500,
+    )
     req = urllib.request.Request(
         f"{gateway}/metrics/job/{job}/suite/{suite}",
         data=payload.encode("utf-8"),

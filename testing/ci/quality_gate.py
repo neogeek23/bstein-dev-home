@@ -221,6 +221,41 @@ def check_coverage(
     return issues
 
 
+def compute_workspace_line_coverage(
+    paths: Iterable[Path],
+    *,
+    backend_report: Path,
+    frontend_report: Path,
+) -> float:
+    """Compute the mean line coverage percentage across managed coverage files."""
+
+    backend_cov = _load_backend_coverage(backend_report) if backend_report.exists() else {}
+    frontend_cov = _load_frontend_coverage(frontend_report) if frontend_report.exists() else {}
+    samples: list[float] = []
+
+    for path in paths:
+        if not path.exists():
+            continue
+        rel = path.relative_to(ROOT).as_posix() if path.is_absolute() else _normalize_key(str(path))
+        if rel.startswith("backend/"):
+            metrics = _coverage_lookup(backend_cov, rel)
+            if not metrics:
+                continue
+            samples.append(float(metrics.get("lines", 0.0)))
+        elif rel.startswith("frontend/"):
+            lookup = rel.split("frontend/", 1)[1]
+            metrics = _coverage_lookup(frontend_cov, lookup)
+            if not metrics:
+                continue
+            lines = metrics.get("lines")
+            if isinstance(lines, dict):
+                samples.append(float(lines.get("pct", 0.0)))
+
+    if not samples:
+        return 0.0
+    return round(sum(samples) / len(samples), 3)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run the repo's unified quality gate")
     parser.add_argument("--contract", default=str(DEFAULT_CONTRACT), help="Path to the JSON gate contract")
@@ -239,15 +274,30 @@ def run_gate(contract_path: Path, *, backend_coverage: Path, frontend_coverage: 
     threshold = float(contract.get("coverage_threshold_pct", 95))
 
     issues: list[GateIssue] = []
-    issues.extend(check_file_sizes(managed_files, max_lines=max_lines))
-    issues.extend(check_docstrings(docstring_files))
-    issues.extend(check_coverage(coverage_files, backend_report=backend_coverage, frontend_report=frontend_coverage, threshold=threshold))
+    loc_issues = check_file_sizes(managed_files, max_lines=max_lines)
+    doc_issues = check_docstrings(docstring_files)
+    coverage_issues = check_coverage(
+        coverage_files,
+        backend_report=backend_coverage,
+        frontend_report=frontend_coverage,
+        threshold=threshold,
+    )
+    issues.extend(loc_issues)
+    issues.extend(doc_issues)
+    issues.extend(coverage_issues)
+    workspace_line_coverage = compute_workspace_line_coverage(
+        coverage_files,
+        backend_report=backend_coverage,
+        frontend_report=frontend_coverage,
+    )
     report = {
         "managed_files": [str(path.relative_to(ROOT)) for path in managed_files],
         "docstring_files": [str(path.relative_to(ROOT)) for path in docstring_files],
         "coverage_files": [str(path.relative_to(ROOT)) for path in coverage_files],
         "max_lines": max_lines,
         "coverage_threshold_pct": threshold,
+        "workspace_line_coverage_percent": workspace_line_coverage,
+        "source_lines_over_500": len(loc_issues),
         "issue_count": len(issues),
         "issues": [issue.__dict__ for issue in issues],
     }

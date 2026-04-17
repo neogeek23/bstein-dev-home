@@ -269,6 +269,7 @@ spec:
             --suite "${SUITE_NAME}" \
             --job platform-quality-ci \
             --status ok \
+            --quality-report build/quality-gate.json \
             --junit build/junit-backend.xml build/junit-frontend-unit.xml build/junit-frontend-component.xml build/junit-frontend-e2e.xml
         '''
       }
@@ -282,6 +283,7 @@ spec:
             --suite "${SUITE_NAME}" \
             --job platform-quality-ci \
             --status failed \
+            --quality-report build/quality-gate.json \
             --junit build/junit-backend.xml build/junit-frontend-unit.xml build/junit-frontend-component.xml build/junit-frontend-e2e.xml
         '''
       }
