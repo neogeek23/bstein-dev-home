@@ -71,10 +71,10 @@ def render_payload(
     summary: RunSummary,
     workspace_line_coverage_percent: float = 0.0,
     source_lines_over_500: int = 0,
+    checks: dict[str, str] | None = None,
 ) -> str:
     """Render the Pushgateway payload for the quality-gate counters."""
-
-    return (
+    payload = (
         "# TYPE platform_quality_gate_runs_total counter\n"
         f'platform_quality_gate_runs_total{{suite="{suite}",status="ok"}} {ok}\n'
         f'platform_quality_gate_runs_total{{suite="{suite}",status="failed"}} {failed}\n'
@@ -88,6 +88,13 @@ def render_payload(
         "# TYPE platform_quality_gate_source_lines_over_500_total gauge\n"
         f'platform_quality_gate_source_lines_over_500_total{{suite="{suite}"}} {int(source_lines_over_500)}\n'
     )
+    if checks:
+        payload += "# TYPE bstein_home_quality_gate_checks_total gauge\n"
+        payload += "".join(
+            f'bstein_home_quality_gate_checks_total{{suite="{suite}",check="{check_name}",result="{check_status}"}} 1\n'
+            for check_name, check_status in checks.items()
+        )
+    return payload
 
 
 def publish_quality_metrics(
@@ -99,6 +106,7 @@ def publish_quality_metrics(
     summary: RunSummary,
     workspace_line_coverage_percent: float = 0.0,
     source_lines_over_500: int = 0,
+    checks: dict[str, str] | None = None,
 ) -> None:
     """Publish run and test totals to Pushgateway."""
 
@@ -117,6 +125,7 @@ def publish_quality_metrics(
         summary=summary,
         workspace_line_coverage_percent=workspace_line_coverage_percent,
         source_lines_over_500=source_lines_over_500,
+        checks=checks,
     )
     req = urllib.request.Request(
         f"{gateway}/metrics/job/{job}/suite/{suite}",
