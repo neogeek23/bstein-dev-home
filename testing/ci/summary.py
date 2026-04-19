@@ -69,13 +69,12 @@ def render_payload(
     ok: int,
     failed: int,
     summary: RunSummary,
-    coverage_percent: float = 0.0,
+    workspace_line_coverage_percent: float = 0.0,
     source_lines_over_500: int = 0,
     checks: dict[str, str] | None = None,
 ) -> str:
     """Render the Pushgateway payload for the quality-gate counters."""
-
-    lines = [
+    payload = (
         "# TYPE platform_quality_gate_runs_total counter\n"
         f'platform_quality_gate_runs_total{{suite="{suite}",status="ok"}} {ok}\n'
         f'platform_quality_gate_runs_total{{suite="{suite}",status="failed"}} {failed}\n'
@@ -85,19 +84,17 @@ def render_payload(
         f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="error"}} {summary.errors}\n'
         f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="skipped"}} {summary.skipped}\n'
         "# TYPE platform_quality_gate_workspace_line_coverage_percent gauge\n"
-        f'platform_quality_gate_workspace_line_coverage_percent{{suite="{suite}"}} {coverage_percent:.3f}\n'
+        f'platform_quality_gate_workspace_line_coverage_percent{{suite="{suite}"}} {workspace_line_coverage_percent:.3f}\n'
         "# TYPE platform_quality_gate_source_lines_over_500_total gauge\n"
-        f'platform_quality_gate_source_lines_over_500_total{{suite="{suite}"}} {max(source_lines_over_500, 0)}\n'
-        "# TYPE bstein_home_quality_gate_checks_total gauge\n"
-    ]
-    merged_checks = checks or {}
-    for check_name, check_status in merged_checks.items():
-        if check_status not in {"ok", "failed"}:
-            continue
-        lines.append(
+        f'platform_quality_gate_source_lines_over_500_total{{suite="{suite}"}} {int(source_lines_over_500)}\n'
+    )
+    if checks:
+        payload += "# TYPE bstein_home_quality_gate_checks_total gauge\n"
+        payload += "".join(
             f'bstein_home_quality_gate_checks_total{{suite="{suite}",check="{check_name}",result="{check_status}"}} 1\n'
+            for check_name, check_status in checks.items()
         )
-    return "".join(lines)
+    return payload
 
 
 def publish_quality_metrics(
@@ -107,7 +104,7 @@ def publish_quality_metrics(
     job: str,
     status: str,
     summary: RunSummary,
-    coverage_percent: float = 0.0,
+    workspace_line_coverage_percent: float = 0.0,
     source_lines_over_500: int = 0,
     checks: dict[str, str] | None = None,
 ) -> None:
@@ -126,7 +123,7 @@ def publish_quality_metrics(
         ok=int(counters["ok"]),
         failed=int(counters["failed"]),
         summary=summary,
-        coverage_percent=coverage_percent,
+        workspace_line_coverage_percent=workspace_line_coverage_percent,
         source_lines_over_500=source_lines_over_500,
         checks=checks,
     )
