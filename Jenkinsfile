@@ -263,6 +263,7 @@ PY
       steps {
         container('frontend') {
           sh '''
+            #!/usr/bin/env bash
             set -euo pipefail
             mkdir -p build
             cd frontend
