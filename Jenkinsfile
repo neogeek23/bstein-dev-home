@@ -92,6 +92,7 @@ spec:
   }
   options {
     disableConcurrentBuilds()
+    buildDiscarder(logRotator(daysToKeepStr: '30', numToKeepStr: '200', artifactDaysToKeepStr: '30', artifactNumToKeepStr: '120'))
   }
   triggers {
     // Poll every 2 minutes; notifyCommit can also trigger, but polling keeps it moving without webhook tokens.
