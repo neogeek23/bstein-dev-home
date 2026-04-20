@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import testing.ci.quality_gate as quality_gate_module
 from testing.ci.quality_gate import (
     _js_node_issues,
     _python_node_issues,
     check_coverage,
     check_file_sizes,
+    run_gate,
 )
 
 
@@ -79,3 +81,75 @@ def test_check_coverage_reads_backend_and_frontend_reports(tmp_path: Path) -> No
     )
 
     assert issues == []
+
+
+def test_run_gate_reports_workspace_coverage_and_loc_totals(tmp_path: Path) -> None:
+    root_before = quality_gate_module.ROOT
+    quality_gate_module.ROOT = tmp_path
+    try:
+        backend_dir = tmp_path / "backend" / "atlas_portal"
+        frontend_dir = tmp_path / "frontend" / "src"
+        backend_dir.mkdir(parents=True)
+        frontend_dir.mkdir(parents=True)
+
+        (backend_dir / "app_factory.py").write_text(
+            '"""Factory docs."""\n\n'
+            "def create_app():\n"
+            '    """Create the app."""\n'
+            "    return object()\n"
+        )
+        (backend_dir / "too_long.py").write_text("\n".join(f"line_{idx}" for idx in range(501)))
+        (frontend_dir / "auth.js").write_text(
+            "/**\n"
+            " * WHY: auth wrapper exists.\n"
+            " * @param {string} token - jwt.\n"
+            " * @returns {string} token.\n"
+            " */\n"
+            "function auth(token) {\n"
+            "  return token;\n"
+            "}\n"
+        )
+
+        backend_report = tmp_path / "backend.xml"
+        backend_report.write_text(
+            '<coverage><packages><package><classes>'
+            '<class filename="backend/atlas_portal/app_factory.py" line-rate="1.0" branch-rate="1.0"/>'
+            '</classes></package></packages></coverage>'
+        )
+        frontend_report = tmp_path / "frontend.json"
+        frontend_report.write_text(
+            json.dumps(
+                {
+                    "src/auth.js": {
+                        "lines": {"pct": 100},
+                        "statements": {"pct": 100},
+                        "branches": {"pct": 100},
+                        "functions": {"pct": 100},
+                    }
+                }
+            )
+        )
+
+        contract = {
+            "managed_files": [
+                "backend/atlas_portal/app_factory.py",
+                "backend/atlas_portal/too_long.py",
+            ],
+            "docstring_files": ["backend/atlas_portal/app_factory.py"],
+            "coverage_files": [
+                "backend/atlas_portal/app_factory.py",
+                "frontend/src/auth.js",
+            ],
+            "max_lines": 500,
+            "coverage_threshold_pct": 95,
+        }
+        contract_path = tmp_path / "contract.json"
+        contract_path.write_text(json.dumps(contract))
+
+        issues, report = run_gate(contract_path, backend_coverage=backend_report, frontend_coverage=frontend_report)
+
+        assert any(issue.check == "loc" for issue in issues)
+        assert report["workspace_line_coverage_percent"] == 100.0
+        assert report["source_lines_over_500"] == 1
+    finally:
+        quality_gate_module.ROOT = root_before
