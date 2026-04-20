@@ -62,18 +62,20 @@ def load_junit_cases(paths: Iterable[Path]) -> list[tuple[str, str]]:
         root = ET.parse(path).getroot()
         suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite")) if root.tag == "testsuites" else []
         for suite in suites:
-            for test_case in suite.findall("testcase"):
-                case_name = (test_case.attrib.get("name") or "").strip()
-                class_name = (test_case.attrib.get("classname") or "").strip()
-                if not case_name:
+            for case in suite.findall("testcase"):
+                name = (case.attrib.get("name") or "").strip()
+                classname = (case.attrib.get("classname") or "").strip()
+                if not name:
                     continue
-                full_name = f"{class_name}.{case_name}" if class_name else case_name
+                test_id = f"{classname}::{name}" if classname else name
                 status = "passed"
-                if test_case.find("failure") is not None or test_case.find("error") is not None:
+                if case.find("failure") is not None:
                     status = "failed"
-                elif test_case.find("skipped") is not None:
+                elif case.find("error") is not None:
+                    status = "error"
+                elif case.find("skipped") is not None:
                     status = "skipped"
-                cases.append((full_name, status))
+                cases.append((test_id, status))
     return cases
 
 
