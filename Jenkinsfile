@@ -1,7 +1,6 @@
 pipeline {
   agent {
     kubernetes {
-      label 'bstein-dev-home'
       defaultContainer 'builder'
       yaml """
 apiVersion: v1
