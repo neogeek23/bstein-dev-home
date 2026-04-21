@@ -300,6 +300,7 @@ PY
           sh(script: '''#!/usr/bin/env bash
 set -euo pipefail
 mkdir -p build
+ulimit -n 8192 || true
 cd frontend
 set +e
 npm_ci_rc=1
