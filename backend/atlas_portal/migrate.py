@@ -9,5 +9,5 @@ def main() -> None:
     run_migrations()
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover - CLI guard is exercised by direct invocation.
     main()
