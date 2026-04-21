@@ -25,6 +25,7 @@ def _build_parser() -> argparse.ArgumentParser:
         branch_default = branch_default[len("origin/") :]
     parser.add_argument("--branch", default=branch_default, help="SCM branch")
     parser.add_argument("--build-number", default=os.getenv("BUILD_NUMBER", ""), help="Jenkins build number")
+    parser.add_argument("--jenkins-job", default=os.getenv("JOB_NAME", "bstein-dev-home"), help="Jenkins job name")
     return parser
 
 
@@ -111,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
         source_lines_over_500=source_lines_over_500,
         branch=args.branch,
         build_number=args.build_number,
+        jenkins_job=args.jenkins_job,
         checks=checks,
         test_cases=test_cases,
     )
