@@ -16,7 +16,7 @@ DEFAULT_CONTRACT = ROOT / "testing" / "quality_contract.json"
 DEFAULT_BACKEND_COVERAGE = ROOT / "build" / "backend-coverage.xml"
 DEFAULT_FRONTEND_COVERAGE = ROOT / "frontend" / "coverage" / "coverage-summary.json"
 
-TEXT_EXTENSIONS = {".py", ".js", ".mjs", ".ts", ".vue", ".json", ".yaml", ".yml"}
+TEXT_EXTENSIONS = {".py", ".js", ".mjs", ".ts", ".vue", ".css", ".json", ".yaml", ".yml"}
 DOCSTRING_MIN_LINES = 10
 
 

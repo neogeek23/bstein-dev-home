@@ -1,6 +1,5 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { auth, authFetch, login } from "@/auth";
-
 /**
  * Build the Account page dashboard and admin action state.
  *

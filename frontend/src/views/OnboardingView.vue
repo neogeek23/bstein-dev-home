@@ -382,3 +382,4 @@ const {
 </script>
 
 <style scoped src="../styles/onboarding.css"></style>
+<style scoped src="../styles/onboarding-guides.css"></style>
