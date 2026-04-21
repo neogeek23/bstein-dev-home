@@ -309,7 +309,8 @@ if [ "${npm_ci_rc}" -eq 0 ]; then
   npm run lint
   npm run test:unit
   npm run test:component
-  npm run test:e2e
+  npm run build
+  PLAYWRIGHT_REUSE_DIST=1 npm run test:e2e
   frontend_rc=$?
 else
   echo "frontend dependency install failed after retries" >&2

@@ -4,6 +4,8 @@ import { defineConfig } from "../../frontend/node_modules/@playwright/test/index
 
 const testingDir = path.dirname(fileURLToPath(import.meta.url));
 const frontendRoot = path.resolve(testingDir, "../../frontend");
+const previewCommand = "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort";
+const webServerCommand = process.env.PLAYWRIGHT_REUSE_DIST === "1" ? previewCommand : `npm run build && ${previewCommand}`;
 
 export default defineConfig({
   testDir: path.resolve(testingDir, "e2e"),
@@ -18,11 +20,11 @@ export default defineConfig({
     viewport: { width: 1440, height: 1080 },
   },
   webServer: {
-    command: "npm run build && npm run preview -- --host 127.0.0.1 --port 4173",
+    command: webServerCommand,
     cwd: frontendRoot,
     url: "http://127.0.0.1:4173",
     reuseExistingServer: !process.env.CI,
-    timeout: 120000,
+    timeout: process.env.CI ? 420000 : 120000,
   },
   reporter: [["list"], ["junit", { outputFile: path.resolve(testingDir, "../../build/junit-frontend-e2e.xml") }]],
 });
