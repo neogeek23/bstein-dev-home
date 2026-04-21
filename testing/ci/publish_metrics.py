@@ -20,6 +20,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--status", choices=("ok", "failed"), required=True, help="Gate outcome")
     parser.add_argument("--junit", nargs="*", default=(), help="JUnit XML files to aggregate")
     parser.add_argument("--quality-report", default="build/quality-gate.json", help="Quality gate JSON report")
+    parser.add_argument("--branch", default=os.getenv("BRANCH_NAME", os.getenv("GIT_BRANCH", "")), help="SCM branch")
+    parser.add_argument("--build-number", default=os.getenv("BUILD_NUMBER", ""), help="Jenkins build number")
     return parser
 
 
@@ -104,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
         summary=summary,
         workspace_line_coverage_percent=coverage_percent,
         source_lines_over_500=source_lines_over_500,
+        branch=args.branch,
+        build_number=args.build_number,
         checks=checks,
         test_cases=test_cases,
     )
