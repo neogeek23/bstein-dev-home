@@ -302,16 +302,18 @@ export function useAccountDashboard() {
       const syncEnabled = Boolean(data.sync_enabled);
       const syncOk = Boolean(data.sync_ok);
       const syncError = data.sync_error || "";
+      let syncWarning = "";
       if (!syncEnabled) {
         mailu.status = "updated";
-        mailu.error = "Mail sync is not configured; password may not take effect until an admin sync runs.";
+        syncWarning = "Mail sync is not configured; password may not take effect until an admin sync runs.";
       } else if (!syncOk) {
         mailu.status = "sync pending";
-        mailu.error = syncError || "Mail sync did not confirm success yet. Try again in a moment.";
+        syncWarning = syncError || "Mail sync did not confirm success yet. Try again in a moment.";
       } else {
         mailu.status = "updated";
       }
       await refreshOverview();
+      if (syncWarning) mailu.error = syncWarning;
     } catch (err) {
       mailu.error = formatActionError(err, "Rotation failed");
     } finally {
