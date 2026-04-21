@@ -30,8 +30,18 @@ def test_docstring_helpers_accept_contract_comments_and_docstrings(tmp_path: Pat
         'def documented():\n'
         '    """Explain what the helper does."""\n'
         '    return 1\n\n'
-        'def missing():\n'
-        '    return 2\n'
+        'def tiny_private_helper():\n'
+        '    return 2\n\n'
+        'def missing_contract(value):\n'
+        '    if value:\n'
+        '        return value\n'
+        '    if value == 0:\n'
+        '        return "zero"\n'
+        '    if value is None:\n'
+        '        return "none"\n'
+        '    if isinstance(value, str):\n'
+        '        return value.strip()\n'
+        '    return "fallback"\n'
     )
     js_path = tmp_path / "sample.js"
     js_path.write_text(
@@ -48,7 +58,7 @@ def test_docstring_helpers_accept_contract_comments_and_docstrings(tmp_path: Pat
     py_issues = _python_node_issues(py_path)
     js_issues = _js_node_issues(js_path)
 
-    assert any(issue.message.endswith("missing") for issue in py_issues)
+    assert any(issue.message.endswith("missing_contract") for issue in py_issues)
     assert js_issues == []
 
 

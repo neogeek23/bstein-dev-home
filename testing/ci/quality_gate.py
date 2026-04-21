@@ -17,6 +17,7 @@ DEFAULT_BACKEND_COVERAGE = ROOT / "build" / "backend-coverage.xml"
 DEFAULT_FRONTEND_COVERAGE = ROOT / "frontend" / "coverage" / "coverage-summary.json"
 
 TEXT_EXTENSIONS = {".py", ".js", ".mjs", ".ts", ".vue", ".json", ".yaml", ".yml"}
+DOCSTRING_MIN_LINES = 10
 
 
 @dataclass(frozen=True)
@@ -56,13 +57,42 @@ def check_file_sizes(paths: Iterable[Path], *, max_lines: int = 500) -> list[Gat
     return issues
 
 
+def _node_span(node: ast.AST) -> int:
+    """Return the physical source span for a parsed Python definition."""
+
+    start = getattr(node, "lineno", 0)
+    end = getattr(node, "end_lineno", start)
+    return max(end - start + 1, 1)
+
+
+def _is_nontrivial_python_node(node: ast.AST) -> bool:
+    """Decide whether a Python definition needs an explicit contract.
+
+    WHY: the gate should document public APIs and meaningful logic without
+    forcing noisy docstrings on tiny private glue helpers.
+    """
+
+    name = getattr(node, "name", "")
+    if isinstance(node, ast.ClassDef):
+        return not name.startswith("_") or _node_span(node) >= DOCSTRING_MIN_LINES
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return False
+    if name.startswith("__") and name.endswith("__"):
+        return _node_span(node) >= DOCSTRING_MIN_LINES
+    if not name.startswith("_"):
+        return True
+    return _node_span(node) >= DOCSTRING_MIN_LINES
+
+
 def _python_node_issues(path: Path) -> list[GateIssue]:
-    """Require docstrings on all functions and classes in a Python module."""
+    """Require docstrings on non-trivial Python functions and classes."""
 
     issues: list[GateIssue] = []
     tree = ast.parse(path.read_text())
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if not _is_nontrivial_python_node(node):
             continue
         if ast.get_docstring(node):
             continue
@@ -111,14 +141,34 @@ def _has_js_contract(lines: list[str], index: int) -> bool:
     )
 
 
+def _is_nontrivial_js_definition(lines: list[str], index: int) -> bool:
+    """Decide whether a JavaScript definition needs a leading contract comment."""
+
+    current = lines[index]
+    exported = "export" in current.split("function", 1)[0].split("class", 1)[0]
+    if exported:
+        return True
+    depth = 0
+    for offset, line in enumerate(lines[index:], start=1):
+        depth += line.count("{")
+        depth -= line.count("}")
+        if offset >= DOCSTRING_MIN_LINES:
+            return True
+        if offset > 1 and depth <= 0:
+            return False
+    return False
+
+
 def _js_node_issues(path: Path) -> list[GateIssue]:
-    """Require leading contract comments for named JS functions and classes."""
+    """Require leading contract comments for non-trivial JS functions/classes."""
 
     lines = path.read_text().splitlines()
     issues: list[GateIssue] = []
     for index, line in enumerate(lines):
         match = _FUNCTION_RE.match(line) or _CLASS_RE.match(line)
         if not match:
+            continue
+        if not _is_nontrivial_js_definition(lines, index):
             continue
         name = match.group(1)
         if _has_js_contract(lines, index):
