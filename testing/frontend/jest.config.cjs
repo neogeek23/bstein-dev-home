@@ -15,6 +15,7 @@ module.exports = {
   },
   moduleNameMapper: {
     "^@/assets/.*\\.(jpg|jpeg|png|gif|webp|svg)$": path.resolve(__dirname, "mocks/file.js"),
+    "\\.(css)$": path.resolve(__dirname, "mocks/style.js"),
     "\\.(jpg|jpeg|png|gif|webp|svg)$": path.resolve(__dirname, "mocks/file.js"),
     "^@/(.*)$": path.resolve(frontendRoot, "src/$1"),
     "^vue$": path.resolve(frontendRoot, "node_modules/vue/dist/vue.cjs.js"),
@@ -24,13 +25,8 @@ module.exports = {
   },
   coverageProvider: "v8",
   collectCoverageFrom: [
-    "src/auth.js",
-    "src/components/MetricRow.vue",
-    "src/components/MermaidCard.vue",
-    "src/components/ServiceGrid.vue",
-    "src/components/StatsGrid.vue",
-    "src/data/sample.js",
-    "src/views/HomeView.vue",
+    "src/**/*.js",
+    "src/**/*.vue",
   ],
   coverageReporters: ["text", "lcov", "json-summary"],
 };
