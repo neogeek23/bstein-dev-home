@@ -1,5 +1,5 @@
-import { RouterLinkStub, shallowMount } from "../../../frontend/node_modules/@vue/test-utils/dist/vue-test-utils.esm-bundler.mjs";
-import { describe, expect, it } from "../../../frontend/node_modules/vitest/dist/index.js";
+import { describe, expect, it } from "@jest/globals";
+import { RouterLinkStub, shallowMount } from "@vue/test-utils";
 
 import MetricRow from "../../../frontend/src/components/MetricRow.vue";
 import ServiceGrid from "../../../frontend/src/components/ServiceGrid.vue";

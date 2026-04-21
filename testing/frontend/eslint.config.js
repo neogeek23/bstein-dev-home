@@ -4,7 +4,7 @@ import globals from "../../frontend/node_modules/globals/index.js";
 const sharedGlobals = {
   ...globals.browser,
   ...globals.node,
-  ...globals.vitest,
+  ...globals.jest,
 };
 
 export default [

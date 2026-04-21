@@ -1,4 +1,32 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+
+const stubbedGlobals = new Map();
+const vi = {
+  fn: (...args) => jest.fn(...args),
+  spyOn: (...args) => jest.spyOn(...args),
+  resetModules: () => jest.resetModules(),
+  restoreAllMocks: () => jest.restoreAllMocks(),
+  stubGlobal: (name, value) => {
+    if (!stubbedGlobals.has(name)) {
+      stubbedGlobals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    }
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      writable: true,
+      value,
+    });
+  },
+  unstubAllGlobals: () => {
+    for (const [name, descriptor] of stubbedGlobals.entries()) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, name, descriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, name);
+      }
+    }
+    stubbedGlobals.clear();
+  },
+};
 
 async function loadAuth() {
   vi.resetModules();

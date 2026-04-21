@@ -1,5 +1,5 @@
-import { shallowMount } from "../../../frontend/node_modules/@vue/test-utils/dist/vue-test-utils.esm-bundler.mjs";
-import { describe, expect, it } from "../../../frontend/node_modules/vitest/dist/index.js";
+import { describe, expect, it } from "@jest/globals";
+import { shallowMount } from "@vue/test-utils";
 
 import HomeView from "../../../frontend/src/views/HomeView.vue";
 

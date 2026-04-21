@@ -1,4 +1,4 @@
-import { describe, expect, it } from "../../../frontend/node_modules/vitest/dist/index.js";
+import { describe, expect, it } from "@jest/globals";
 
 import {
   buildHardwareDiagram,
