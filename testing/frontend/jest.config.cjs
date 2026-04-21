@@ -17,6 +17,7 @@ module.exports = {
     "^@/assets/.*\\.(jpg|jpeg|png|gif|webp|svg)$": path.resolve(__dirname, "mocks/file.js"),
     "\\.(jpg|jpeg|png|gif|webp|svg)$": path.resolve(__dirname, "mocks/file.js"),
     "^@/(.*)$": path.resolve(frontendRoot, "src/$1"),
+    "^vue$": path.resolve(frontendRoot, "node_modules/vue/dist/vue.cjs.js"),
     "^@vue/test-utils$": path.resolve(frontendRoot, "node_modules/@vue/test-utils/dist/vue-test-utils.cjs.js"),
     "^keycloak-js$": path.resolve(__dirname, "mocks/keycloak-js.js"),
     "^mermaid$": path.resolve(__dirname, "mocks/mermaid.js"),
