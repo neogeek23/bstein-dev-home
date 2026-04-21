@@ -44,13 +44,13 @@ def _normalize_name(value: str) -> str:
 
 
 def _validate_name(value: str, *, label: str, required: bool) -> str | None:
+    if any(ch in "\r\n\t" for ch in value):
+        return f"{label} contains invalid whitespace"
     cleaned = _normalize_name(value)
     if not cleaned:
         return f"{label} is required" if required else None
     if len(cleaned) > 80:
         return f"{label} must be 1-80 characters"
-    if any(ch in "\r\n\t" for ch in cleaned):
-        return f"{label} contains invalid whitespace"
     return None
 
 
@@ -88,7 +88,7 @@ def _hash_verification_token(token: str) -> str:
 
 def _verify_url(request_code: str, token: str) -> str:
     base = settings.PORTAL_PUBLIC_BASE_URL.rstrip("/")
-    return f"{base}/api/access/request/verify-link?code={quote(request_code)}&token={quote(token)}"
+    return f"{base}/api/access/request/verify-link?code={quote(request_code, safe='')}&token={quote(token, safe='')}"
 
 
 def _send_verification_email(*, request_code: str, email: str, token: str) -> None:
