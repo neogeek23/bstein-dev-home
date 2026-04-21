@@ -7,10 +7,14 @@ from . import settings
 
 
 class MailerError(RuntimeError):
+    """Signal a mail delivery problem without leaking provider internals."""
+
     pass
 
 
 def send_text_email(*, to_addr: str, subject: str, body: str) -> None:
+    """Send a plaintext email through the configured SMTP relay."""
+
     if not to_addr:
         raise MailerError("missing recipient")
     if not settings.SMTP_HOST:
@@ -35,6 +39,8 @@ def send_text_email(*, to_addr: str, subject: str, body: str) -> None:
 
 
 def access_request_verification_body(*, request_code: str, verify_url: str) -> str:
+    """Render the access-request email verification message body."""
+
     return "\n".join(
         [
             "Atlas — confirm your email",
@@ -50,4 +56,3 @@ def access_request_verification_body(*, request_code: str, verify_url: str) -> s
             "",
         ]
     )
-

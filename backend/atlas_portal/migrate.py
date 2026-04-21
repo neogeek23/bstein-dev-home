@@ -4,6 +4,8 @@ from .db import run_migrations
 
 
 def main() -> None:
+    """Run database migrations when invoked as a module or script."""
+
     run_migrations()
 
 

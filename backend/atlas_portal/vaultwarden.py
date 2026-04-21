@@ -28,6 +28,8 @@ def _read_service_account() -> tuple[str, str]:
 
 
 def _k8s_get_json(path: str) -> dict[str, Any]:
+    """Fetch a Kubernetes object as JSON through the pod service account."""
+
     token, ca_path = _read_service_account()
     url = f"{_K8S_BASE_URL}{path}"
     with httpx.Client(
@@ -44,12 +46,16 @@ def _k8s_get_json(path: str) -> dict[str, Any]:
 
 
 def _k8s_find_pod_ip(namespace: str, label_selector: str) -> str:
+    """Find a usable Vaultwarden pod IP for direct admin fallback."""
+
     data = _k8s_get_json(f"/api/v1/namespaces/{namespace}/pods?labelSelector={label_selector}")
     items = data.get("items") or []
     if not isinstance(items, list) or not items:
         raise RuntimeError("no vaultwarden pods found")
 
     def _pod_ready(pod: dict[str, Any]) -> bool:
+        """Return whether a listed pod is running and ready enough to contact."""
+
         status = pod.get("status") if isinstance(pod.get("status"), dict) else {}
         if status.get("phase") != "Running":
             return False
@@ -74,6 +80,8 @@ def _k8s_find_pod_ip(namespace: str, label_selector: str) -> str:
 
 
 def _k8s_get_secret_value(namespace: str, name: str, key: str) -> str:
+    """Read and decode one Kubernetes Secret value."""
+
     data = _k8s_get_json(f"/api/v1/namespaces/{namespace}/secrets/{name}")
     blob = data.get("data") if isinstance(data.get("data"), dict) else {}
     raw = blob.get(key)
@@ -90,6 +98,8 @@ def _k8s_get_secret_value(namespace: str, name: str, key: str) -> str:
 
 @dataclass(frozen=True)
 class VaultwardenInvite:
+    """Describe the result of attempting to create a Vaultwarden invite."""
+
     ok: bool
     status: str
     detail: str = ""
@@ -103,6 +113,12 @@ _ADMIN_RATE_LIMITED_UNTIL: float = 0.0
 
 
 def _admin_session(base_url: str) -> httpx.Client:
+    """Return a cached authenticated Vaultwarden admin session.
+
+    WHY: Vaultwarden rate-limits admin login attempts, so invite creation must
+    reuse a short-lived session instead of logging in for every user action.
+    """
+
     global _ADMIN_SESSION, _ADMIN_SESSION_EXPIRES_AT, _ADMIN_SESSION_BASE_URL, _ADMIN_RATE_LIMITED_UNTIL
     now = time.time()
     with _ADMIN_LOCK:
@@ -146,6 +162,8 @@ def _admin_session(base_url: str) -> httpx.Client:
 
 
 def invite_user(email: str) -> VaultwardenInvite:
+    """Invite one email address to Vaultwarden through the admin UI."""
+
     global _ADMIN_RATE_LIMITED_UNTIL
     email = (email or "").strip()
     if not email or "@" not in email:

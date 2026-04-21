@@ -256,6 +256,7 @@ export function useAccountDashboard() {
     return Array.isArray(selected) && selected.includes(flag);
   }
 
+  // WHY: admins need readable applicant names even when optional fields are missing; @returns display name.
   function formatName(req) {
     if (!req) return "unknown";
     const parts = [];
@@ -380,6 +381,7 @@ export function useAccountDashboard() {
     }
   }
 
+  // WHY: Safari/private-mode clipboard support varies; @returns whether fallback copy completed.
   function fallbackCopy(text) {
     const textarea = document.createElement("textarea");
     textarea.value = text;

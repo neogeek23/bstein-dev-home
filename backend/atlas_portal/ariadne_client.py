@@ -13,12 +13,16 @@ logger = logging.getLogger(__name__)
 
 
 class AriadneError(Exception):
+    """Carry an upstream-facing error message and HTTP status code."""
+
     def __init__(self, message: str, status_code: int = 502) -> None:
         super().__init__(message)
         self.status_code = status_code
 
 
 def enabled() -> bool:
+    """Return whether Ariadne proxying is configured for this portal."""
+
     return bool(settings.ARIADNE_URL)
 
 
@@ -40,6 +44,12 @@ def request_raw(
     payload: Any | None = None,
     params: dict[str, Any] | None = None,
 ) -> httpx.Response:
+    """Send one authenticated request to Ariadne and return the raw response.
+
+    WHY: callers need the exact upstream status/body so local routes can act as
+    a transparent compatibility proxy while still applying retry telemetry.
+    """
+
     if not enabled():
         raise AriadneError("ariadne not configured", 503)
 
@@ -84,6 +94,12 @@ def proxy(
     payload: Any | None = None,
     params: dict[str, Any] | None = None,
 ) -> tuple[Any, int]:
+    """Proxy an Ariadne response through Flask as JSON plus status code.
+
+    WHY: route handlers should share upstream error normalization instead of
+    duplicating JSON parsing and outage handling at each call site.
+    """
+
     try:
         resp = request_raw(method, path, payload=payload, params=params)
     except AriadneError as exc:

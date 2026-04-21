@@ -24,6 +24,8 @@ def _read_service_account() -> tuple[str, str]:
 
 
 def get_json(path: str) -> dict[str, Any]:
+    """Fetch a Kubernetes API object as JSON using the pod service account."""
+
     token, ca_path = _read_service_account()
     url = f"{_K8S_BASE_URL}{path}"
     with httpx.Client(
@@ -40,6 +42,8 @@ def get_json(path: str) -> dict[str, Any]:
 
 
 def post_json(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Post a JSON payload to Kubernetes using the pod service account."""
+
     token, ca_path = _read_service_account()
     url = f"{_K8S_BASE_URL}{path}"
     with httpx.Client(
@@ -53,4 +57,3 @@ def post_json(path: str, payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(data, dict):
             raise RuntimeError("unexpected kubernetes response")
         return data
-

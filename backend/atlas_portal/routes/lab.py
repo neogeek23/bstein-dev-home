@@ -15,6 +15,8 @@ _LAB_STATUS_CACHE: dict[str, Any] = {"ts": 0.0, "value": None}
 
 
 def _vm_query(expr: str) -> float | None:
+    """Run one instant VictoriaMetrics query and return the largest value."""
+
     url = f"{settings.VM_BASE_URL}/api/v1/query?{urlencode({'query': expr})}"
     with urlopen(url, timeout=settings.VM_QUERY_TIMEOUT_SEC) as resp:
         payload = json.loads(resp.read().decode("utf-8"))
@@ -40,6 +42,8 @@ def _vm_query(expr: str) -> float | None:
 
 
 def _http_ok(url: str, expect_substring: str | None = None) -> bool:
+    """Return whether a URL responds successfully and optionally contains text."""
+
     try:
         with urlopen(url, timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as resp:
             if getattr(resp, "status", 200) != 200:
@@ -53,8 +57,12 @@ def _http_ok(url: str, expect_substring: str | None = None) -> bool:
 
 
 def register(app) -> None:
+    """Register the lightweight lab connectivity status endpoint."""
+
     @app.route("/api/lab/status")
     def lab_status() -> Any:
+        """Return cached Atlas/Oceanus health hints for the home page."""
+
         now = time.time()
         cached = _LAB_STATUS_CACHE.get("value")
         if cached and (now - float(_LAB_STATUS_CACHE.get("ts", 0.0)) < settings.LAB_STATUS_CACHE_SEC):

@@ -11,6 +11,13 @@ def register_access_request_onboarding(app, deps) -> None:
 
     @app.route("/api/access/request/onboarding/attest", methods=["POST"])
     def request_access_onboarding_attest() -> Any:
+        """Record or clear a user-attested onboarding step.
+
+        WHY: onboarding mixes manual tasks with Keycloak-managed tasks, so this
+        route enforces prerequisites and only accepts attestations for UI-owned
+        steps.
+        """
+
         if not deps.configured():
             return jsonify({"error": "server not deps.configured"}), 503
 
@@ -161,6 +168,8 @@ def register_access_request_onboarding(app, deps) -> None:
 
     @app.route("/api/access/request/onboarding/keycloak-password-rotate", methods=["POST"])
     def request_access_onboarding_keycloak_password_rotate() -> Any:
+        """Request Keycloak password rotation for an onboarding user."""
+
         if not deps.configured():
             return jsonify({"error": "server not deps.configured"}), 503
 

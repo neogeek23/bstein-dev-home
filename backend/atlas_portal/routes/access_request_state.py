@@ -101,6 +101,8 @@ def _send_verification_email(*, request_code: str, email: str, token: str) -> No
 
 
 class VerificationError(Exception):
+    """Describe an email verification failure with an HTTP status."""
+
     def __init__(self, status_code: int, message: str) -> None:
         super().__init__(message)
         self.status_code = status_code
@@ -108,6 +110,7 @@ class VerificationError(Exception):
 
 
 def _verify_request(conn, code: str, token: str) -> str:
+    """Validate email proof and atomically advance a pending request."""
     row = conn.execute(
         """
         SELECT status, email_verification_token_hash, email_verification_sent_at, email_verified_at
@@ -161,6 +164,7 @@ def _normalize_status(status: str) -> str:
 
 
 def _fetch_completed_onboarding_steps(conn, request_code: str) -> set[str]:
+    """Return manually attested onboarding steps for one request."""
     rows = conn.execute(
         "SELECT step FROM access_request_onboarding_steps WHERE request_code = %s",
         (request_code,),
@@ -182,6 +186,7 @@ def _normalize_flag_list(raw: Any) -> set[str]:
 
 
 def _fetch_request_flags_and_email(conn, request_code: str) -> tuple[set[str], str]:
+    """Return approval flags and contact email used by onboarding decisions."""
     row = conn.execute(
         "SELECT approval_flags, contact_email FROM access_requests WHERE request_code = %s",
         (request_code,),
@@ -194,6 +199,7 @@ def _fetch_request_flags_and_email(conn, request_code: str) -> tuple[set[str], s
 
 
 def _user_in_group(username: str, group_name: str) -> bool:
+    """Return whether a Keycloak user belongs to a named group."""
     if not username or not group_name:
         return False
     if not admin_client().ready():
@@ -219,6 +225,7 @@ def _vaultwarden_grandfathered(conn, request_code: str, username: str) -> tuple[
 
 
 def _resolve_recovery_email(username: str, fallback: str) -> str:
+    """Find the best recovery email for Vaultwarden onboarding."""
     if username and admin_client().ready():
         try:
             user = admin_client().find_user(username) or {}
@@ -234,6 +241,7 @@ def _resolve_recovery_email(username: str, fallback: str) -> str:
 
 
 def _password_rotation_requested(conn, request_code: str) -> bool:
+    """Return whether Keycloak password rotation was requested for this request."""
     row = conn.execute(
         """
         SELECT 1
@@ -247,6 +255,7 @@ def _password_rotation_requested(conn, request_code: str) -> bool:
 
 
 def _request_keycloak_password_rotation(conn, request_code: str, username: str) -> None:
+    """Require Keycloak password rotation and persist the request marker."""
     if not username:
         raise ValueError("username missing")
     if not admin_client().ready():
@@ -277,6 +286,7 @@ def _request_keycloak_password_rotation(conn, request_code: str, username: str) 
 
 
 def _extract_attr(attrs: Any, key: str) -> str:
+    """Return the first string value for a Keycloak attribute."""
     if not isinstance(attrs, dict):
         return ""
     raw = attrs.get(key)
@@ -291,6 +301,7 @@ def _extract_attr(attrs: Any, key: str) -> str:
 
 
 def _vaultwarden_status_for_user(username: str) -> str:
+    """Read the Vaultwarden lifecycle status mirrored on a Keycloak user."""
     if not username:
         return ""
     if not admin_client().ready():
@@ -308,6 +319,7 @@ def _vaultwarden_status_for_user(username: str) -> str:
 
 
 def _auto_completed_service_steps(attrs: Any) -> set[str]:
+    """Infer onboarding steps completed by backend service automation."""
     completed: set[str] = set()
     if not isinstance(attrs, dict):
         return completed
@@ -333,6 +345,7 @@ def _auto_completed_service_steps(attrs: Any) -> set[str]:
 
 
 def _auto_completed_keycloak_steps(conn, request_code: str, username: str) -> set[str]:
+    """Infer onboarding steps from Keycloak profile state."""
     if not username:
         return set()
     if not admin_client().ready():
@@ -389,6 +402,7 @@ def _completed_onboarding_steps(conn, request_code: str, username: str) -> set[s
 
 
 def _automation_ready(conn, request_code: str, username: str) -> bool:
+    """Return whether account provisioning has finished enough for onboarding."""
     if not username:
         return False
     if not admin_client().ready():
@@ -423,6 +437,7 @@ def _automation_ready(conn, request_code: str, username: str) -> bool:
 
 
 def _advance_status(conn, request_code: str, username: str, status: str) -> str:
+    """Advance an access request through automatic status transitions."""
     status = _normalize_status(status)
 
     if status == "accounts_building" and _automation_ready(conn, request_code, username):
@@ -450,6 +465,7 @@ def _advance_status(conn, request_code: str, username: str, status: str) -> str:
 
 
 def _onboarding_payload(conn, request_code: str, username: str) -> dict[str, Any]:
+    """Build the onboarding progress payload returned to the frontend."""
     completed_steps = sorted(_completed_onboarding_steps(conn, request_code, username))
     password_rotation_requested = _password_rotation_requested(conn, request_code)
     grandfathered, contact_email = _vaultwarden_grandfathered(conn, request_code, username)

@@ -12,6 +12,12 @@ export function useOnboardingGuides({ isStepDone, isStepBlocked }) {
   const guidePage = ref({});
   const lightboxShot = ref(null);
 
+  /**
+   * Return screenshot groups for a step, honoring configured head/tail limits.
+   *
+   * @param {object} step - Onboarding step definition with optional guide metadata.
+   * @returns {Array<object>} Screenshot groups to render for the guide carousel.
+   */
   function guideGroups(step) {
     if (!step.guide) return [];
     const service = step.guide.service;

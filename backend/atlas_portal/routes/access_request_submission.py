@@ -13,6 +13,8 @@ def register_access_request_submission(app, deps) -> None:
 
     @app.route("/api/access/request/availability", methods=["GET"])
     def request_access_availability() -> Any:
+        """Report whether a requested username can start access signup."""
+
         if not deps.settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
         if not deps.configured():
@@ -55,6 +57,12 @@ def register_access_request_submission(app, deps) -> None:
 
     @app.route("/api/access/request", methods=["POST"])
     def request_access() -> Any:
+        """Create or refresh an email-verified access request.
+
+        WHY: submissions are anonymous, so this route validates names, rate
+        limits by client/request, and emails a proof token before queuing work.
+        """
+
         if not deps.settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
         if not deps.configured():
@@ -202,6 +210,8 @@ def register_access_request_submission(app, deps) -> None:
 
     @app.route("/api/access/request/verify", methods=["POST"])
     def request_access_verify() -> Any:
+        """Verify a submitted access request using a request code and token."""
+
         if not deps.settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
         if not deps.configured():
@@ -246,6 +256,8 @@ def register_access_request_submission(app, deps) -> None:
 
     @app.route("/api/access/request/verify-link", methods=["GET"])
     def request_access_verify_link() -> Any:
+        """Verify an emailed access-request link and redirect to the UI."""
+
         if not deps.settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
         if not deps.configured():
@@ -267,6 +279,8 @@ def register_access_request_submission(app, deps) -> None:
 
     @app.route("/api/access/request/resend", methods=["POST"])
     def request_access_resend() -> Any:
+        """Send a fresh verification token for a pending access request."""
+
         if not deps.settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
         if not deps.configured():

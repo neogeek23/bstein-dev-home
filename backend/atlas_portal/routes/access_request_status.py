@@ -11,6 +11,12 @@ def register_access_request_status(app, deps) -> None:
 
     @app.route("/api/access/request/status", methods=["POST"])
     def request_access_status() -> Any:
+        """Return current provisioning and onboarding status for a request.
+
+        WHY: this endpoint is polled by the public flow, so it also advances
+        safe automatic transitions before rendering the latest state.
+        """
+
         if not deps.settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
         if not deps.configured():
@@ -142,6 +148,8 @@ def register_access_request_status(app, deps) -> None:
 
     @app.route("/api/access/request/retry", methods=["POST"])
     def request_access_retry() -> Any:
+        """Retry failed provisioning tasks for an access request."""
+
         if not deps.settings.ACCESS_REQUEST_ENABLED:
             return jsonify({"error": "request access disabled"}), 503
         if not deps.configured():

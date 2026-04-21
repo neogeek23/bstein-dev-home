@@ -34,6 +34,8 @@ def register_account_actions(app) -> None:
     @app.route("/api/account/mailu/rotate", methods=["POST"])
     @require_auth
     def account_mailu_rotate() -> Any:
+        """Rotate the user's Mailu app password and trigger dependent syncs."""
+
         ok, resp = require_account_access()
         if not ok:
             return resp
@@ -87,6 +89,8 @@ def register_account_actions(app) -> None:
     @app.route("/api/account/wger/reset", methods=["POST"])
     @require_auth
     def account_wger_reset() -> Any:
+        """Reset the user's Wger password through the sync Job path."""
+
         ok, resp = require_account_access()
         if not ok:
             return resp
@@ -140,6 +144,8 @@ def register_account_actions(app) -> None:
     @app.route("/api/account/wger/rotation/check", methods=["POST"])
     @require_auth
     def account_wger_rotation_check() -> Any:
+        """Proxy or reject Wger rotation status checks for this account."""
+
         ok, resp = require_account_access()
         if not ok:
             return resp
@@ -150,6 +156,8 @@ def register_account_actions(app) -> None:
     @app.route("/api/account/firefly/reset", methods=["POST"])
     @require_auth
     def account_firefly_reset() -> Any:
+        """Reset the user's Firefly password through the sync Job path."""
+
         ok, resp = require_account_access()
         if not ok:
             return resp
@@ -203,6 +211,8 @@ def register_account_actions(app) -> None:
     @app.route("/api/account/firefly/rotation/check", methods=["POST"])
     @require_auth
     def account_firefly_rotation_check() -> Any:
+        """Proxy or reject Firefly rotation status checks for this account."""
+
         ok, resp = require_account_access()
         if not ok:
             return resp
@@ -213,6 +223,8 @@ def register_account_actions(app) -> None:
     @app.route("/api/account/nextcloud/mail/sync", methods=["POST"])
     @require_auth
     def account_nextcloud_mail_sync() -> Any:
+        """Trigger a targeted Nextcloud mail sync for the signed-in user."""
+
         ok, resp = require_account_access()
         if not ok:
             return resp

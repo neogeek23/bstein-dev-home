@@ -119,6 +119,12 @@ const chatWindow = ref(null);
 const copied = ref(false);
 const conversationIds = reactive({});
 
+/**
+ * Return a stable local conversation ID for one AI profile.
+ *
+ * @param {string} profile - Active AI profile key.
+ * @returns {string} Stable conversation identifier persisted in local storage.
+ */
 function ensureConversationId(profile) {
   if (conversationIds[profile]) return conversationIds[profile];
   const key = `atlas-ai-conversation:${profile}`;

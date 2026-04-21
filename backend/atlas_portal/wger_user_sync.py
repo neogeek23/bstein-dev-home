@@ -21,6 +21,8 @@ def _job_from_cronjob(
     email: str,
     password: str,
 ) -> dict[str, Any]:
+    """Render a one-off Wger user sync Job from the managed CronJob template."""
+
     spec = cronjob.get("spec") if isinstance(cronjob.get("spec"), dict) else {}
     jt = spec.get("jobTemplate") if isinstance(spec.get("jobTemplate"), dict) else {}
     job_spec = jt.get("spec") if isinstance(jt.get("spec"), dict) else {}
@@ -71,6 +73,8 @@ def _job_from_cronjob(
 
 
 def _job_succeeded(job: dict[str, Any]) -> bool:
+    """Return whether Kubernetes reports the sync Job as successfully complete."""
+
     status = job.get("status") if isinstance(job.get("status"), dict) else {}
     if int(status.get("succeeded") or 0) > 0:
         return True
@@ -84,6 +88,8 @@ def _job_succeeded(job: dict[str, Any]) -> bool:
 
 
 def _job_failed(job: dict[str, Any]) -> bool:
+    """Return whether Kubernetes reports the sync Job as failed."""
+
     status = job.get("status") if isinstance(job.get("status"), dict) else {}
     if int(status.get("failed") or 0) > 0:
         return True
@@ -97,6 +103,12 @@ def _job_failed(job: dict[str, Any]) -> bool:
 
 
 def trigger(username: str, email: str, password: str, wait: bool = True) -> dict[str, Any]:
+    """Start the Wger sync Job for one user and optionally wait for completion.
+
+    WHY: account actions need an immediate per-user repair path without
+    mutating the reusable CronJob template that Flux owns.
+    """
+
     username = (username or "").strip()
     if not username:
         raise RuntimeError("missing username")

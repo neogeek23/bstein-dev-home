@@ -11,6 +11,12 @@ import { onMounted, reactive, ref, watch } from "vue";
  * @returns {object} reactive state and event handlers used by the view template.
  */
 export function useRequestAccessFlow(route) {
+  /**
+   * Convert backend request status into copy for the public flow.
+   *
+   * @param {string} value - Raw access request status.
+   * @returns {string} Human-readable status label.
+   */
   function statusLabel(value) {
     const key = (value || "").trim();
     if (key === "pending_email_verification") return "confirm email";
@@ -22,6 +28,12 @@ export function useRequestAccessFlow(route) {
     return key || "unknown";
   }
 
+  /**
+   * Convert backend request status into the matching pill class.
+   *
+   * @param {string} value - Raw access request status.
+   * @returns {string} CSS class for status emphasis.
+   */
   function statusPillClass(value) {
     const key = (value || "").trim();
     if (key === "pending_email_verification") return "pill-warn";
@@ -87,6 +99,13 @@ export function useRequestAccessFlow(route) {
     availability.blockSubmit = false;
   }
 
+  /**
+   * Update username availability UI state from a normalized backend result.
+   *
+   * @param {string} state - Availability state key.
+   * @param {string} detail - Optional human-readable explanation.
+   * @returns {void}
+   */
   function setAvailability(state, detail = "") {
     availability.detail = detail;
     availability.blockSubmit = false;

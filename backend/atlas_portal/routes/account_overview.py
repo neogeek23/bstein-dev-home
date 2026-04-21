@@ -34,6 +34,12 @@ def register_account_overview(app) -> None:
     @app.route("/api/account/overview", methods=["GET"])
     @require_auth
     def account_overview() -> Any:
+        """Build the signed-in user's self-service account dashboard state.
+
+        WHY: the UI needs one coherent status payload assembled from Keycloak,
+        service sync markers, and legacy fallback checks.
+        """
+
         ok, resp = require_account_access()
         if not ok:
             return resp

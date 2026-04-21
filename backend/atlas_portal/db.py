@@ -15,10 +15,14 @@ _pool: ConnectionPool | None = None
 
 
 def configured() -> bool:
+    """Return whether the portal has enough database configuration to connect."""
+
     return bool(settings.PORTAL_DATABASE_URL)
 
 
 def _pool_kwargs() -> dict[str, Any]:
+    """Build shared psycopg pool options for Atlas portal connections."""
+
     options = (
         f"-c lock_timeout={settings.PORTAL_DB_LOCK_TIMEOUT_SEC}s "
         f"-c statement_timeout={settings.PORTAL_DB_STATEMENT_TIMEOUT_SEC}s "
@@ -33,6 +37,8 @@ def _pool_kwargs() -> dict[str, Any]:
 
 
 def _get_pool() -> ConnectionPool:
+    """Return the singleton Postgres connection pool for request handlers."""
+
     global _pool
     if _pool is None:
         if not settings.PORTAL_DATABASE_URL:
@@ -48,6 +54,8 @@ def _get_pool() -> ConnectionPool:
 
 @contextmanager
 def connect() -> Iterator[psycopg.Connection[Any]]:
+    """Yield a dict-row Postgres connection from the shared pool."""
+
     if not settings.PORTAL_DATABASE_URL:
         raise RuntimeError("portal database not configured")
     with _get_pool().connection() as conn:
@@ -70,6 +78,12 @@ def _release_advisory_lock(conn: psycopg.Connection[Any], lock_id: int) -> None:
 
 
 def run_migrations() -> None:
+    """Create and upgrade the portal schema using an advisory lock.
+
+    WHY: every replica may start concurrently, so schema changes must be safe
+    to run repeatedly without allowing multiple pods to migrate at once.
+    """
+
     if not settings.PORTAL_DATABASE_URL or not settings.PORTAL_RUN_MIGRATIONS:
         return
     with connect() as conn:
@@ -193,4 +207,6 @@ def run_migrations() -> None:
 
 
 def ensure_schema() -> None:
+    """Run startup migrations through a small semantic wrapper."""
+
     run_migrations()

@@ -13,9 +13,13 @@ from .. import settings
 
 
 def register(app) -> None:
+    """Register the Atlas AI chat and model-info endpoints."""
+
     @app.route("/api/chat", methods=["POST"])
     @app.route("/api/ai/chat", methods=["POST"])
     def ai_chat() -> Any:
+        """Return an Atlasbot answer or a budget-aware fallback message."""
+
         payload = request.get_json(silent=True) or {}
         user_message = (payload.get("message") or "").strip()
         profile = (payload.get("profile") or payload.get("mode") or "atlas-quick").strip().lower()
@@ -61,6 +65,8 @@ def register(app) -> None:
     @app.route("/api/chat/info", methods=["GET"])
     @app.route("/api/ai/info", methods=["GET"])
     def ai_info() -> Any:
+        """Return model and placement metadata for the requested AI profile."""
+
         profile = (request.args.get("profile") or "atlas-quick").strip().lower()
         meta = _discover_ai_meta(profile)
         return jsonify(meta)
@@ -69,6 +75,8 @@ def register(app) -> None:
 
 
 def _atlasbot_answer(message: str, mode: str, conversation_id: str) -> str:
+    """Ask Atlasbot for one answer and return an empty string on soft failure."""
+
     endpoint = settings.AI_ATLASBOT_ENDPOINT
     if not endpoint:
         return ""
@@ -99,6 +107,12 @@ def _atlasbot_timeout_sec(mode: str) -> float:
 
 
 def _discover_ai_meta(profile: str) -> dict[str, str]:
+    """Discover AI model metadata from settings and the running Kubernetes pod.
+
+    WHY: the frontend needs a human-readable model/GPU hint even when the model
+    image or GPU placement changes outside the portal code.
+    """
+
     meta = {
         "node": settings.AI_NODE_NAME,
         "gpu": settings.AI_GPU_DESC,
@@ -168,10 +182,14 @@ def _discover_ai_meta(profile: str) -> dict[str, str]:
 
 
 def _start_keep_warm() -> None:
+    """Start the optional background keep-warm loop for the chat backend."""
+
     if not settings.AI_WARM_ENABLED or settings.AI_WARM_INTERVAL_SEC <= 0:
         return
 
     def loop() -> None:
+        """Periodically send a tiny chat request so the backend stays warm."""
+
         while True:
             time.sleep(settings.AI_WARM_INTERVAL_SEC)
             try:

@@ -14,6 +14,8 @@ from . import settings
 
 
 class KeycloakOIDC:
+    """Verify user-facing Keycloak tokens for portal requests."""
+
     def __init__(self) -> None:
         self._jwk_client: PyJWKClient | None = None
 
@@ -23,6 +25,12 @@ class KeycloakOIDC:
         return self._jwk_client
 
     def verify(self, token: str) -> dict[str, Any]:
+        """Validate a bearer token and return decoded claims.
+
+        WHY: the portal trusts Keycloak groups and usernames only after issuer
+        and client ownership are checked locally.
+        """
+
         if not settings.KEYCLOAK_ENABLED:
             raise ValueError("keycloak not enabled")
 
@@ -50,6 +58,8 @@ class KeycloakOIDC:
 
 
 class KeycloakAdminClient:
+    """Perform service-account Keycloak admin operations for provisioning."""
+
     def __init__(self) -> None:
         self._token: str = ""
         self._expires_at: float = 0.0
@@ -57,6 +67,12 @@ class KeycloakAdminClient:
 
     @staticmethod
     def _safe_update_payload(full: dict[str, Any]) -> dict[str, Any]:
+        """Extract mutable fields from a full Keycloak user document.
+
+        WHY: partial updates can accidentally clear profile or attribute data,
+        so callers merge desired changes into a safe copy first.
+        """
+
         payload: dict[str, Any] = {}
         username = full.get("username")
         if isinstance(username, str):
@@ -86,9 +102,13 @@ class KeycloakAdminClient:
         return payload
 
     def ready(self) -> bool:
+        """Return whether admin-client credentials are available."""
+
         return bool(settings.KEYCLOAK_ADMIN_CLIENT_ID and settings.KEYCLOAK_ADMIN_CLIENT_SECRET)
 
     def _get_token(self) -> str:
+        """Return a cached service-account token, refreshing before expiry."""
+
         if not self.ready():
             raise RuntimeError("keycloak admin client not configured")
 
@@ -120,9 +140,13 @@ class KeycloakAdminClient:
         return {"Authorization": f"Bearer {self._get_token()}"}
 
     def headers(self) -> dict[str, str]:
+        """Return authorization headers for callers that need raw admin access."""
+
         return self._headers()
 
     def find_user(self, username: str) -> dict[str, Any] | None:
+        """Look up one Keycloak user by exact username."""
+
         url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/users"
         # Keycloak 26.x in our environment intermittently 400s on filtered user queries unless `max` is set.
         # Use `max=1` and exact username match to keep admin calls reliable for portal provisioning.
@@ -137,6 +161,8 @@ class KeycloakAdminClient:
             return user if isinstance(user, dict) else None
 
     def find_user_by_email(self, email: str) -> dict[str, Any] | None:
+        """Look up one Keycloak user by exact email address."""
+
         email = (email or "").strip()
         if not email:
             return None
@@ -161,6 +187,8 @@ class KeycloakAdminClient:
         return None
 
     def get_user(self, user_id: str) -> dict[str, Any]:
+        """Fetch a full Keycloak user representation by ID."""
+
         url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/users/{quote(user_id, safe='')}"
         with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
             resp = client.get(url, headers=self._headers())
@@ -171,12 +199,16 @@ class KeycloakAdminClient:
             return data
 
     def update_user(self, user_id: str, payload: dict[str, Any]) -> None:
+        """Replace a Keycloak user document with the supplied payload."""
+
         url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/users/{quote(user_id, safe='')}"
         with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
             resp = client.put(url, headers={**self._headers(), "Content-Type": "application/json"}, json=payload)
             resp.raise_for_status()
 
     def update_user_safe(self, user_id: str, payload: dict[str, Any]) -> None:
+        """Merge selected user changes into the current Keycloak document."""
+
         full = self.get_user(user_id)
         merged = self._safe_update_payload(full)
         for key, value in payload.items():
@@ -192,6 +224,8 @@ class KeycloakAdminClient:
         self.update_user(user_id, merged)
 
     def create_user(self, payload: dict[str, Any]) -> str:
+        """Create a Keycloak user and return the generated user ID."""
+
         url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/users"
         with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
             resp = client.post(url, headers={**self._headers(), "Content-Type": "application/json"}, json=payload)
@@ -202,6 +236,8 @@ class KeycloakAdminClient:
         raise RuntimeError("failed to determine created user id")
 
     def reset_password(self, user_id: str, password: str, temporary: bool = True) -> None:
+        """Set a Keycloak password credential for a user."""
+
         url = (
             f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}"
             f"/users/{quote(user_id, safe='')}/reset-password"
@@ -212,6 +248,8 @@ class KeycloakAdminClient:
             resp.raise_for_status()
 
     def set_user_attribute(self, username: str, key: str, value: str) -> None:
+        """Set one single-value Keycloak user attribute by username."""
+
         user = self.find_user(username)
         if not user:
             raise RuntimeError("user not found")
@@ -230,6 +268,8 @@ class KeycloakAdminClient:
         self.update_user(user_id, payload)
 
     def get_group_id(self, group_name: str) -> str | None:
+        """Resolve and cache the Keycloak ID for a group name."""
+
         cached = self._group_id_cache.get(group_name)
         if cached:
             return cached
@@ -252,6 +292,8 @@ class KeycloakAdminClient:
         return None
 
     def list_group_names(self) -> list[str]:
+        """Return all Keycloak group names visible to the admin client."""
+
         url = f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}/groups"
         with httpx.Client(timeout=settings.HTTP_CHECK_TIMEOUT_SEC) as client:
             resp = client.get(url, headers=self._headers())
@@ -263,6 +305,8 @@ class KeycloakAdminClient:
         names: set[str] = set()
 
         def walk(groups: list[Any]) -> None:
+            """Visit nested Keycloak group records and collect names."""
+
             for group in groups:
                 if not isinstance(group, dict):
                     continue
@@ -277,6 +321,8 @@ class KeycloakAdminClient:
         return sorted(names)
 
     def list_user_groups(self, user_id: str) -> list[str]:
+        """Return group names assigned to one Keycloak user."""
+
         url = (
             f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}"
             f"/users/{quote(user_id, safe='')}/groups"
@@ -297,6 +343,8 @@ class KeycloakAdminClient:
         return names
 
     def add_user_to_group(self, user_id: str, group_id: str) -> None:
+        """Attach one Keycloak user to one group by ID."""
+
         url = (
             f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}"
             f"/users/{quote(user_id, safe='')}/groups/{quote(group_id, safe='')}"
@@ -306,6 +354,8 @@ class KeycloakAdminClient:
             resp.raise_for_status()
 
     def execute_actions_email(self, user_id: str, actions: list[str], redirect_uri: str) -> None:
+        """Ask Keycloak to email required-account-action links to a user."""
+
         url = (
             f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}"
             f"/users/{quote(user_id, safe='')}/execute-actions-email"
@@ -321,6 +371,8 @@ class KeycloakAdminClient:
             resp.raise_for_status()
 
     def get_user_credentials(self, user_id: str) -> list[dict[str, Any]]:
+        """Return credential metadata for one Keycloak user."""
+
         url = (
             f"{settings.KEYCLOAK_ADMIN_URL}/admin/realms/{settings.KEYCLOAK_REALM}"
             f"/users/{quote(user_id, safe='')}/credentials"
@@ -339,6 +391,8 @@ _ADMIN: KeycloakAdminClient | None = None
 
 
 def oidc_client() -> KeycloakOIDC:
+    """Return the singleton OIDC verifier."""
+
     global _OIDC
     if _OIDC is None:
         _OIDC = KeycloakOIDC()
@@ -346,6 +400,8 @@ def oidc_client() -> KeycloakOIDC:
 
 
 def admin_client() -> KeycloakAdminClient:
+    """Return the singleton Keycloak admin client."""
+
     global _ADMIN
     if _ADMIN is None:
         _ADMIN = KeycloakAdminClient()
@@ -364,6 +420,8 @@ def _normalize_groups(groups: Any) -> list[str]:
 
 
 def _extract_bearer_token() -> str | None:
+    """Extract a bearer token from the current Flask request."""
+
     header = request.headers.get("Authorization", "")
     if not header:
         return None
@@ -377,8 +435,12 @@ def _extract_bearer_token() -> str | None:
 
 
 def require_auth(fn):
+    """Decorate a Flask route so it requires a valid Keycloak bearer token."""
+
     @wraps(fn)
     def wrapper(*args, **kwargs):
+        """Validate the request token and place normalized claims on Flask globals."""
+
         token = _extract_bearer_token()
         if not token:
             return jsonify({"error": "missing bearer token"}), 401
@@ -397,6 +459,8 @@ def require_auth(fn):
 
 
 def require_portal_admin() -> tuple[bool, Any]:
+    """Return whether the authenticated user can use portal admin actions."""
+
     if not settings.KEYCLOAK_ENABLED:
         return False, (jsonify({"error": "keycloak not enabled"}), 503)
 
@@ -411,6 +475,8 @@ def require_portal_admin() -> tuple[bool, Any]:
 
 
 def require_account_access() -> tuple[bool, Any]:
+    """Return whether the authenticated user can use self-service account pages."""
+
     if not settings.KEYCLOAK_ENABLED:
         return False, (jsonify({"error": "keycloak not enabled"}), 503)
     if not settings.ACCOUNT_ALLOWED_GROUPS:

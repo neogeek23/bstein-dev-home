@@ -7,11 +7,9 @@ import { SECTION_DEFS, STEP_PREREQS, VAULTWARDEN_TEMP_STEP } from "./onboardingS
 
 /**
  * Build the Onboarding page state machine.
- *
  * WHY: onboarding coordinates request status, guide media, password reveal,
  * and service attestation flow; isolating that state keeps the view focused
  * on layout and makes the workflow independently testable.
- *
  * @param {import("vue-router").RouteLocationNormalizedLoaded} route - active route with optional request code query params.
  * @returns {object} reactive onboarding state and event handlers.
  */
@@ -118,6 +116,7 @@ export function useOnboardingFlow(route) {
     return prereqs.some((req) => !isStepDone(req));
   }
 
+  // WHY: service login rules vary by step; @returns optional helper copy.
   function stepNote(step) {
     if (step.id === "vaultwarden_master_password") {
       return `Vaultwarden uses an email login. Use ${vaultwardenLoginEmailLower.value} to sign in.`;
@@ -134,6 +133,7 @@ export function useOnboardingFlow(route) {
     return "";
   }
 
+  // WHY: step state combines completion, prerequisites, and backend automation; @returns pill text.
   function stepPillLabel(step) {
     if (isStepDone(step.id)) return "done";
     if (isStepBlocked(step.id)) return "blocked";

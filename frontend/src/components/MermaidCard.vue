@@ -67,6 +67,11 @@ const renderDiagram = async () => {
   }
 };
 
+/**
+ * Cancel pending Mermaid rendering work before scheduling a replacement.
+ *
+ * @returns {void}
+ */
 function cancelScheduledRender() {
   if (!scheduledHandle) return;
   if (scheduledKind === "idle" && window.cancelIdleCallback) {
@@ -78,6 +83,14 @@ function cancelScheduledRender() {
   scheduledKind = "";
 }
 
+/**
+ * Schedule Mermaid rendering during idle time when the browser supports it.
+ *
+ * WHY: diagrams are decorative and can be expensive, so rendering should not
+ * compete with first paint or input responsiveness.
+ *
+ * @returns {void}
+ */
 function scheduleRenderDiagram() {
   cancelScheduledRender();
   if (!props.diagram) return;

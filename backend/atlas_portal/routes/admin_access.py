@@ -12,9 +12,13 @@ from ..provisioning import provision_access_request
 
 
 def register(app) -> None:
+    """Register administrator routes for access-request decisions."""
+
     @app.route("/api/admin/access/requests", methods=["GET"])
     @require_auth
     def admin_list_requests() -> Any:
+        """List pending access requests for portal administrators."""
+
         ok, resp = require_portal_admin()
         if not ok:
             return resp
@@ -56,6 +60,8 @@ def register(app) -> None:
     @app.route("/api/admin/access/flags", methods=["GET"])
     @require_auth
     def admin_list_flags() -> Any:
+        """List Keycloak groups that can be applied as approval flags."""
+
         ok, resp = require_portal_admin()
         if not ok:
             return resp
@@ -74,6 +80,12 @@ def register(app) -> None:
     @app.route("/api/admin/access/requests/<username>/approve", methods=["POST"])
     @require_auth
     def admin_approve_request(username: str) -> Any:
+        """Approve one verified access request and start provisioning.
+
+        WHY: approval should atomically record the admin decision before
+        best-effort provisioning so status polling can surface any later issue.
+        """
+
         ok, resp = require_portal_admin()
         if not ok:
             return resp
@@ -125,6 +137,8 @@ def register(app) -> None:
     @app.route("/api/admin/access/requests/<username>/deny", methods=["POST"])
     @require_auth
     def admin_deny_request(username: str) -> Any:
+        """Deny one pending access request with optional admin context."""
+
         ok, resp = require_portal_admin()
         if not ok:
             return resp
