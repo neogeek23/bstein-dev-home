@@ -8,6 +8,17 @@ test.beforeEach(async ({ page }) => {
       body: JSON.stringify({ enabled: false }),
     });
   });
+  await page.route("**/api/lab/status", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        connected: true,
+        atlas: { up: true },
+        oceanus: { up: false },
+      }),
+    });
+  });
   await page.route("**/api/access/request/availability*", async (route) => {
     await route.fulfill({
       status: 200,

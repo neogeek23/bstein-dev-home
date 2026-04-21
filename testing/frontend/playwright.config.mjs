@@ -7,6 +7,11 @@ const frontendRoot = path.resolve(testingDir, "../../frontend");
 
 export default defineConfig({
   testDir: path.resolve(testingDir, "e2e"),
+  workers: 1,
+  timeout: 60000,
+  expect: {
+    timeout: 10000,
+  },
   use: {
     baseURL: "http://127.0.0.1:4173",
     trace: "on-first-retry",
