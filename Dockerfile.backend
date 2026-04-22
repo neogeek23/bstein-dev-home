@@ -10,9 +10,13 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt && \
+    addgroup --system portal && \
+    adduser --system --ingroup portal --home /app portal && \
+    chown -R portal:portal /app
 
-COPY backend/ .
+COPY --chown=portal:portal backend/ .
 
 EXPOSE 8080
+USER portal
 CMD ["gunicorn", "-b", "0.0.0.0:8080", "app:app"]

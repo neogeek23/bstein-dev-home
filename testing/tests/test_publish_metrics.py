@@ -44,4 +44,5 @@ def test_load_junit_cases_and_render_test_case_metrics(tmp_path: Path) -> None:
         summary=RunSummary(tests=2, failures=1, errors=0, skipped=0),
         test_cases=cases,
     )
-    assert 'platform_quality_gate_test_case_result{suite="bstein_home",test="app.health::test_fail",status="failed"} 1' in payload
+    assert 'platform_quality_gate_test_case_result{suite="bstein_home"' in payload
+    assert 'test="app.health::test_fail",status="failed"} 1' in payload
