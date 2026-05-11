@@ -3,7 +3,6 @@ from __future__ import annotations
 """Parse test results and format Pushgateway-friendly metrics payloads."""
 
 from dataclasses import dataclass
-import re
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -89,15 +88,33 @@ def read_pushgateway_counters(text: str, *, suite: str, job: str) -> dict[str, f
     """Read the current quality-gate counters for a suite from Pushgateway text."""
 
     counters: dict[str, float] = {"ok": 0.0, "failed": 0.0}
-    for status in counters:
-        pattern = re.compile(
-            rf'^platform_quality_gate_runs_total\{{[^}}]*job="{re.escape(job)}"[^}}]*suite="{re.escape(suite)}"[^}}]*status="{status}"[^}}]*\}}\s+([0-9]+(?:\.[0-9]+)?)$',
-            re.M,
-        )
-        match = pattern.search(text)
-        if match:
-            counters[status] = float(match.group(1))
+    for line in text.splitlines():
+        if not line.startswith("platform_quality_gate_runs_total{"):
+            continue
+        if f'job="{job}"' not in line or f'suite="{suite}"' not in line:
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        for status in counters:
+            if f'status="{status}"' not in line:
+                continue
+            try:
+                counters[status] = float(parts[1])
+            except ValueError:
+                counters[status] = 0.0
     return counters
+
+
+def pushgateway_series_exists(text: str, *, metric: str, labels: dict[str, str]) -> bool:
+    """Return whether a labeled series already exists in Pushgateway text."""
+
+    for line in text.splitlines():
+        if not line.startswith(metric + "{"):
+            continue
+        if all(f'{key}="{value}"' in line for key, value in labels.items()):
+            return True
+    return False
 
 
 def render_payload(
@@ -178,10 +195,22 @@ def publish_quality_metrics(
     gateway = gateway.rstrip("/")
     text = urllib.request.urlopen(f"{gateway}/metrics", timeout=10).read().decode("utf-8", errors="replace")
     counters = read_pushgateway_counters(text, suite=suite, job=job)
-    if status == "ok":
-        counters["ok"] += 1
-    else:
-        counters["failed"] += 1
+    already_recorded = bool(build_number) and pushgateway_series_exists(
+        text,
+        metric="platform_quality_gate_build_info",
+        labels={
+            "job": job,
+            "suite": suite,
+            "branch": branch or "unknown",
+            "build_number": build_number or "unknown",
+            "jenkins_job": jenkins_job or suite,
+        },
+    )
+    if not already_recorded:
+        if status == "ok":
+            counters["ok"] += 1
+        else:
+            counters["failed"] += 1
 
     payload = render_payload(
         suite=suite,

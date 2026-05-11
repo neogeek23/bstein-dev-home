@@ -76,6 +76,7 @@ def _load_quality_report(path: Path) -> tuple[float, int, dict[str, str]]:
         except Exception:
             checks["sonarqube"] = "failed"
     ironbank_report = Path(os.getenv("QUALITY_GATE_IRONBANK_REPORT", "build/ironbank-compliance.json"))
+    ironbank_required = os.getenv("QUALITY_GATE_IRONBANK_REQUIRED", "1").strip().lower() in {"1", "true", "yes", "on"}
     if ironbank_report.exists():
         try:
             ironbank_payload = json.loads(ironbank_report.read_text(encoding="utf-8"))
@@ -85,11 +86,15 @@ def _load_quality_report(path: Path) -> tuple[float, int, dict[str, str]]:
             else:
                 status = ironbank_payload.get("status") or ironbank_payload.get("result")
                 if isinstance(status, str):
-                    checks["supply_chain"] = (
-                        "ok" if status.strip().lower() in {"ok", "pass", "passed", "success", "compliant"} else "failed"
-                    )
+                    normalized = status.strip().lower()
+                    if normalized in {"ok", "pass", "passed", "success", "compliant"}:
+                        checks["supply_chain"] = "ok"
+                    elif normalized in {"n/a", "na", "not_applicable", "not-applicable", "skipped", "skip"}:
+                        checks["supply_chain"] = "failed" if ironbank_required else "not_applicable"
+                    else:
+                        checks["supply_chain"] = "failed" if ironbank_required else "not_applicable"
         except Exception:
-            checks["supply_chain"] = "failed"
+            checks["supply_chain"] = "failed" if ironbank_required else "not_applicable"
     return float(coverage), int(source_lines), checks
 
 
