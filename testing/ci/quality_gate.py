@@ -330,6 +330,9 @@ def run_gate(contract_path: Path, *, backend_coverage: Path, frontend_coverage: 
         frontend_report=frontend_coverage,
     )
     workspace_line_coverage_percent = round(sum(coverage_values) / len(coverage_values), 3) if coverage_values else 0.0
+    source_files_total = sum(
+        1 for path in managed_files if path.exists() and path.suffix.lower() in TEXT_EXTENSIONS
+    )
     source_lines_over_500 = sum(1 for issue in issues if issue.check == "loc")
     report = {
         "managed_files": [str(path.relative_to(ROOT)) for path in managed_files],
@@ -338,6 +341,7 @@ def run_gate(contract_path: Path, *, backend_coverage: Path, frontend_coverage: 
         "max_lines": max_lines,
         "coverage_threshold_pct": threshold,
         "workspace_line_coverage_percent": workspace_line_coverage_percent,
+        "source_files_total": source_files_total,
         "source_lines_over_500": source_lines_over_500,
         "issue_count": len(issues),
         "issues": [issue.__dict__ for issue in issues],

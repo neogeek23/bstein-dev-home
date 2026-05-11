@@ -29,11 +29,11 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _load_quality_report(path: Path) -> tuple[float, int, dict[str, str]]:
+def _load_quality_report(path: Path) -> tuple[float, int, int, dict[str, str]]:
     """Read workspace coverage/LOC summary from the quality gate JSON output."""
 
     if not path.exists():
-        return 0.0, 0, {
+        return 0.0, 0, 0, {
             "tests": "not_applicable",
             "coverage": "not_applicable",
             "loc": "not_applicable",
@@ -49,6 +49,10 @@ def _load_quality_report(path: Path) -> tuple[float, int, dict[str, str]]:
     source_lines = payload.get("source_lines_over_500")
     if not isinstance(source_lines, int):
         source_lines = 0
+    source_files = payload.get("source_files_total")
+    if not isinstance(source_files, int):
+        managed_files = payload.get("managed_files")
+        source_files = len(managed_files) if isinstance(managed_files, list) else 0
     issue_checks = [item.get("check") for item in payload.get("issues", []) if isinstance(item, dict)]
     docs_failed = any(str(check).lower() in {"docstring", "docs", "naming"} for check in issue_checks)
     coverage_failed = any(str(check).lower() == "coverage" for check in issue_checks)
@@ -95,7 +99,7 @@ def _load_quality_report(path: Path) -> tuple[float, int, dict[str, str]]:
                         checks["supply_chain"] = "failed" if ironbank_required else "not_applicable"
         except Exception:
             checks["supply_chain"] = "failed" if ironbank_required else "not_applicable"
-    return float(coverage), int(source_lines), checks
+    return float(coverage), int(source_files), int(source_lines), checks
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -106,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     junit_paths = [Path(path) for path in args.junit]
     summary = load_junit_summary(junit_paths)
     test_cases = load_junit_cases(junit_paths)
-    coverage_percent, source_lines_over_500, checks = _load_quality_report(Path(args.quality_report))
+    coverage_percent, source_files_total, source_lines_over_500, checks = _load_quality_report(Path(args.quality_report))
     publish_quality_metrics(
         gateway=args.gateway,
         suite=args.suite,
@@ -114,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         status=args.status,
         summary=summary,
         workspace_line_coverage_percent=coverage_percent,
+        source_files_total=source_files_total,
         source_lines_over_500=source_lines_over_500,
         branch=args.branch,
         build_number=args.build_number,

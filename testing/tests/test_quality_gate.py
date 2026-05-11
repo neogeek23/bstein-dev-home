@@ -160,6 +160,7 @@ def test_run_gate_reports_workspace_coverage_and_loc_totals(tmp_path: Path) -> N
 
         assert any(issue.check == "loc" for issue in issues)
         assert report["workspace_line_coverage_percent"] == 100.0
+        assert report["source_files_total"] == 2
         assert report["source_lines_over_500"] == 1
     finally:
         quality_gate_module.ROOT = root_before

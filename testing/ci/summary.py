@@ -124,6 +124,7 @@ def render_payload(
     failed: int,
     summary: RunSummary,
     workspace_line_coverage_percent: float = 0.0,
+    source_files_total: int = 0,
     source_lines_over_500: int = 0,
     branch: str = "",
     build_number: str = "",
@@ -150,6 +151,8 @@ def render_payload(
         f'bstein_home_quality_gate_tests_total{{suite="{suite}",result="skipped"}} {summary.skipped}\n'
         "# TYPE platform_quality_gate_workspace_line_coverage_percent gauge\n"
         f'platform_quality_gate_workspace_line_coverage_percent{{suite="{suite}"}} {workspace_line_coverage_percent:.3f}\n'
+        "# TYPE platform_quality_gate_source_files_total gauge\n"
+        f'platform_quality_gate_source_files_total{{suite="{suite}"}} {int(source_files_total)}\n'
         "# TYPE platform_quality_gate_source_lines_over_500_total gauge\n"
         f'platform_quality_gate_source_lines_over_500_total{{suite="{suite}"}} {int(source_lines_over_500)}\n'
         "# TYPE platform_quality_gate_build_info gauge\n"
@@ -183,6 +186,7 @@ def publish_quality_metrics(
     status: str,
     summary: RunSummary,
     workspace_line_coverage_percent: float = 0.0,
+    source_files_total: int = 0,
     source_lines_over_500: int = 0,
     branch: str = "",
     build_number: str = "",
@@ -218,6 +222,7 @@ def publish_quality_metrics(
         failed=int(counters["failed"]),
         summary=summary,
         workspace_line_coverage_percent=workspace_line_coverage_percent,
+        source_files_total=source_files_total,
         source_lines_over_500=source_lines_over_500,
         branch=branch,
         build_number=build_number,

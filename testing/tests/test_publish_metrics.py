@@ -25,6 +25,7 @@ def test_load_junit_summary_combines_suites(tmp_path: Path) -> None:
     assert 'platform_quality_gate_runs_total{suite="bstein_home",status="ok"} 2' in payload
     assert 'bstein_home_quality_gate_tests_total{suite="bstein_home",result="skipped"} 1' in payload
     assert 'platform_quality_gate_workspace_line_coverage_percent{suite="bstein_home"} 0.000' in payload
+    assert 'platform_quality_gate_source_files_total{suite="bstein_home"} 0' in payload
     assert 'platform_quality_gate_source_lines_over_500_total{suite="bstein_home"} 0' in payload
 
 
