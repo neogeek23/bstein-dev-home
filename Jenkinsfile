@@ -21,6 +21,7 @@ spec:
                 operator: NotIn
                 values:
                   - titan-06
+                  - titan-12
                   - titan-14
       preferredDuringSchedulingIgnoredDuringExecution:
         - weight: 100
