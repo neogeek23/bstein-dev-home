@@ -103,6 +103,7 @@ describe("account dashboard", () => {
 
     expect(dashboard.mailu.status).toBe("login required");
     expect(dashboard.vaultwardenDisplayStatus.value).toBe("login required");
+    expect(dashboard.wolf.status).toBe("login required");
     expect(dashboard.admin.enabled).toBe(false);
     wrapper.unmount();
 
@@ -144,6 +145,7 @@ describe("account dashboard", () => {
     expect(dashboard.vaultwardenReady.value).toBe(true);
     expect(dashboard.vaultwardenOrder.value).toBe(3);
     expect(dashboard.jellyfin.syncStatus).toBe("ok");
+    expect(dashboard.wolf.status).toBe("degraded");
     expect(dashboard.onboardingUrl.value).toBe("/onboarding?code=ada");
     expect(dashboard.admin.enabled).toBe(true);
     expect(dashboard.admin.flags).toEqual(["media", "budget"]);
@@ -161,6 +163,7 @@ describe("account dashboard", () => {
     const view = mount(AccountView);
     await flushPromises();
     expect(view.text()).toContain("Firefly III");
+    expect(view.text()).toContain("Wolf");
     expect(view.text()).toContain("Admin Approvals");
     expect(view.text()).toContain("newuser");
     expect(view.find("a[href='https://sso.example.dev/account/password']").exists()).toBe(true);
@@ -195,6 +198,69 @@ describe("account dashboard", () => {
 
     await dashboard.syncNextcloudMail();
     expect(dashboard.nextcloudMail.syncing).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("loads and controls Wolf account state", async () => {
+    const seen = [];
+    installFetch((url, options = {}) => {
+      seen.push({ url, body: options.body || "" });
+      if (url.includes("/api/account/wolf/firewall/unlock")) return jsonResponse({ success: true });
+      if (url.includes("/api/account/wolf/pairing/submit-pin")) return jsonResponse({ success: true });
+      if (url.includes("/api/account/wolf/game-mode/start")) return jsonResponse({ status: "active" });
+      if (url.includes("/api/account/wolf/game-mode/stop")) return jsonResponse({ status: "idle" });
+      if (url.includes("/api/account/wolf/admin/firewall/unlock")) return jsonResponse({ success: true });
+      if (url.includes("/api/account/wolf")) {
+        return jsonResponse({
+          can_control_gpu: true,
+          moonlight: { host: "moonlight.bstein.dev", source_ip: "1.2.3.4", unlock_ttl_seconds: 28800 },
+          gpu: { priority: "ai", game_mode: { status: "idle", active: false } },
+          wolf: {
+            api_enabled: true,
+            clients: [{ name: "Desktop" }],
+            pending_pair_requests: [{ name: "Laptop", pair_secret: "secret-1" }],
+            sessions: [],
+            apps: [{ name: "Steam" }],
+          },
+          firewall: { active_unlocks: [{ ip: "1.2.3.4" }] },
+        });
+      }
+      if (url.includes("/api/account/overview")) return jsonResponse(overview());
+      if (url.includes("/api/admin/access/requests")) return jsonResponse({ requests: [] });
+      if (url.includes("/api/admin/access/flags")) return jsonResponse({ flags: [] });
+      return jsonResponse({});
+    });
+    const { dashboard, wrapper } = mountDashboard();
+    await flushPromises();
+
+    expect(dashboard.wolf.status).toBe("ready");
+    expect(dashboard.wolf.canControlGpu).toBe(true);
+    expect(dashboard.wolf.clients[0].name).toBe("Desktop");
+    expect(dashboard.wolf.pendingPairRequests[0].pair_secret).toBe("secret-1");
+
+    await dashboard.unlockWolf();
+    dashboard.wolf.pinInputs["secret-1"] = "1234";
+    await dashboard.pairWolf("secret-1");
+    dashboard.wolf.selectedGame = "arc-raiders";
+    dashboard.wolf.note = "now";
+    await dashboard.setWolfGameMode("start");
+    await dashboard.setWolfGameMode("stop");
+    dashboard.wolf.manualIp = "5.6.7.8";
+    dashboard.wolf.manualUser = "olya";
+    await dashboard.adminUnlockWolfIp();
+
+    expect(JSON.parse(seen.find((item) => item.url.includes("/pairing/submit-pin")).body)).toEqual({
+      pair_secret: "secret-1",
+      pin: "1234",
+    });
+    expect(JSON.parse(seen.find((item) => item.url.includes("/game-mode/start")).body)).toEqual({
+      game: "arc-raiders",
+      note: "now",
+    });
+    expect(JSON.parse(seen.find((item) => item.url.includes("/admin/firewall/unlock")).body)).toEqual({
+      ip: "5.6.7.8",
+      target_user: "olya",
+    });
     wrapper.unmount();
   });
 
