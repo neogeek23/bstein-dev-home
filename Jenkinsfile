@@ -24,8 +24,6 @@ spec:
                   - titan-12
                   - titan-13
                   - titan-14
-                  - titan-15
-                  - titan-17
                   - titan-19
       preferredDuringSchedulingIgnoredDuringExecution:
         - weight: 100
