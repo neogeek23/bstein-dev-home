@@ -57,7 +57,7 @@ test("shows the overview and opens the diagram overlay", async ({ page }) => {
 
   const firstCard = page.locator(".mermaid-card").first();
   await expect(firstCard).toBeVisible();
-  await firstCard.getByRole("button", { name: "Full screen" }).click();
+  await firstCard.locator(".diagram").click();
   await expect(page.locator(".overlay")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".overlay")).toHaveCount(0);
