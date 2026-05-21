@@ -264,6 +264,43 @@ describe("account dashboard", () => {
     wrapper.unmount();
   });
 
+  it("handles Wolf login and action failures", async () => {
+    installFetch((url) => {
+      if (url.includes("/api/account/wolf/firewall/unlock")) return jsonResponse({ error: "unlock failed" }, 500);
+      if (url.includes("/api/account/wolf/pairing/submit-pin")) return jsonResponse({ error: "pair failed" }, 500);
+      if (url.includes("/api/account/wolf/game-mode/start")) return jsonResponse({ error: "mode failed" }, 500);
+      if (url.includes("/api/account/wolf/admin/firewall/unlock")) return jsonResponse({ error: "manual failed" }, 500);
+      if (url.includes("/api/account/wolf")) return jsonResponse({ error: "status 502" }, 502);
+      if (url.includes("/api/account/overview")) return jsonResponse(overview());
+      if (url.includes("/api/admin/access/requests")) return jsonResponse({ requests: [] });
+      if (url.includes("/api/admin/access/flags")) return jsonResponse({ flags: [] });
+      return jsonResponse({});
+    });
+    const { dashboard, wrapper } = mountDashboard();
+    await flushPromises();
+
+    expect(dashboard.wolf.error).toBe("Ariadne is busy. Please try again in a moment.");
+
+    await dashboard.unlockWolf();
+    expect(dashboard.wolf.error).toBe("unlock failed");
+
+    dashboard.wolf.pinInputs.secret = "1234";
+    await dashboard.pairWolf("secret");
+    expect(dashboard.wolf.error).toBe("pair failed");
+
+    await dashboard.setWolfGameMode("start");
+    expect(dashboard.wolf.error).toBe("mode failed");
+
+    dashboard.wolf.manualIp = "5.6.7.8";
+    await dashboard.adminUnlockWolfIp();
+    expect(dashboard.wolf.error).toBe("manual failed");
+
+    auth.authenticated = false;
+    await dashboard.refreshWolf();
+    expect(dashboard.wolf.status).toBe("login required");
+    wrapper.unmount();
+  });
+
   it("handles service action warnings and failures", async () => {
     const rotateResponses = [
       { password: "mail-a", sync_enabled: false },
