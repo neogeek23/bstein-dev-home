@@ -9,10 +9,8 @@ from ..keycloak import require_auth, require_account_access
 
 
 def _client_ip() -> str:
-    for header in ("CF-Connecting-IP", "X-Forwarded-For", "X-Real-IP"):
-        value = request.headers.get(header, "").strip()
-        if value:
-            return value.split(",", 1)[0].strip()
+    # ProxyFix normalizes this from the trusted Traefik hop. Reading raw
+    # forwarding headers here would let a browser request choose an unlock IP.
     return request.remote_addr or ""
 
 
@@ -58,7 +56,7 @@ def register_account_wolf(app) -> None:
         if not ok:
             return resp
         payload = _json_payload()
-        payload["ip"] = payload.get("ip") or _client_ip()
+        payload["ip"] = _client_ip()
         return ariadne_client.proxy("POST", "/api/game-stream/firewall/revoke", payload=payload)
 
     @app.route("/api/account/wolf/pairing/status", methods=["GET"])
