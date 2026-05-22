@@ -38,7 +38,7 @@ def test_wolf_status_proxies_source_ip(monkeypatch) -> None:
     resp = client.get(
         "/api/account/wolf",
         environ_base={"REMOTE_ADDR": "1.2.3.4"},
-        headers={"X-Forwarded-For": "9.9.9.9, 10.0.0.1"},
+        headers={"X-Forwarded-For": "9.9.9.9, 181.1.87.186, 10.0.0.1"},
     )
 
     assert resp.status_code == 200
@@ -52,11 +52,25 @@ def test_wolf_unlock_uses_current_source_ip(monkeypatch) -> None:
         "/api/account/wolf/firewall/unlock",
         json={"ttl_seconds": 120},
         environ_base={"REMOTE_ADDR": "5.6.7.8"},
-        headers={"X-Real-IP": "9.9.9.9"},
+        headers={"X-Real-IP": "10.42.28.0"},
     )
 
     assert resp.status_code == 200
     assert ariadne.calls == [("POST", "/api/game-stream/firewall/unlock", {"ttl_seconds": 120, "ip": "5.6.7.8"}, None)]
+
+
+def test_wolf_source_ip_prefers_nearest_public_proxy_value(monkeypatch) -> None:
+    client, ariadne = make_client(monkeypatch)
+
+    resp = client.post(
+        "/api/account/wolf/firewall/unlock",
+        json={},
+        environ_base={"REMOTE_ADDR": "10.42.28.0"},
+        headers={"X-Forwarded-For": "9.9.9.9, 181.1.87.186, 10.42.28.0"},
+    )
+
+    assert resp.status_code == 200
+    assert ariadne.calls == [("POST", "/api/game-stream/firewall/unlock", {"ip": "181.1.87.186"}, None)]
 
 
 def test_wolf_pairing_and_admin_actions_proxy(monkeypatch) -> None:

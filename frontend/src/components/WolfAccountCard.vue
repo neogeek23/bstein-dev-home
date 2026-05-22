@@ -19,7 +19,7 @@
     </div>
     <div class="kv">
       <div class="row">
-        <span class="k mono">Moonlight</span>
+        <span class="k mono">Moonlight host</span>
         <span class="v mono">{{ wolf.moonlightHost }}</span>
       </div>
       <div class="row">
@@ -44,8 +44,9 @@
       <button class="primary" type="button" :disabled="wolf.unlocking" @click="$emit('unlock')">
         {{ wolf.unlocking ? "Unlocking..." : "Unlock Moonlight" }}
       </button>
-      <button class="copy mono" type="button" :disabled="wolf.loading" @click="$emit('refresh')">refresh</button>
+      <button class="copy mono" type="button" :disabled="wolf.loading" @click="$emit('refresh')">Refresh</button>
     </div>
+    <div class="hint mono">Use the host above in Moonlight after unlocking your current IP.</div>
 
     <div v-if="wolf.pendingPairRequests.length" class="secret-box">
       <div class="secret-head">
@@ -113,3 +114,5 @@ defineProps({
 
 defineEmits(["refresh", "unlock", "pair", "game-mode", "admin-unlock"]);
 </script>
+
+<style scoped src="../styles/account.css"></style>

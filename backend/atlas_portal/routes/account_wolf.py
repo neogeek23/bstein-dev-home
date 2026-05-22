@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from typing import Any
 
 from flask import jsonify, request
@@ -8,10 +9,45 @@ from .. import ariadne_client
 from ..keycloak import require_auth, require_account_access
 
 
+def _valid_ip(value: str) -> str:
+    return str(ipaddress.ip_address(value.strip()))
+
+
+def _public_ip_from_chain(values: list[str]) -> str:
+    """Return the nearest public client IP from a trusted proxy chain."""
+
+    candidates: list[str] = []
+    for value in values:
+        for item in value.split(","):
+            item = item.strip()
+            if item:
+                candidates.append(item)
+
+    for candidate in reversed(candidates):
+        try:
+            ip = ipaddress.ip_address(candidate)
+        except ValueError:
+            continue
+        if ip.is_global:
+            return str(ip)
+
+    for candidate in reversed(candidates):
+        try:
+            return _valid_ip(candidate)
+        except ValueError:
+            continue
+    return ""
+
+
 def _client_ip() -> str:
-    # ProxyFix normalizes this from the trusted Traefik hop. Reading raw
-    # forwarding headers here would let a browser request choose an unlock IP.
-    return request.remote_addr or ""
+    # Walk right-to-left through proxy-added headers. This ignores spoofed
+    # left-most values while still finding the public IP before cluster hops.
+    chain = [
+        request.headers.get("X-Forwarded-For", ""),
+        request.headers.get("X-Real-IP", ""),
+        request.remote_addr or "",
+    ]
+    return _public_ip_from_chain(chain)
 
 
 def _json_payload() -> dict[str, Any]:

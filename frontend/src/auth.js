@@ -93,7 +93,7 @@ export async function initAuth() {
         pkceMethod: "S256",
         silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
         checkLoginIframe: true,
-        scope: "openid profile email",
+        scope: "openid profile email groups",
       });
 
       auth.authenticated = authenticated;
