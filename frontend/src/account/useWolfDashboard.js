@@ -2,6 +2,32 @@ import { reactive } from "vue";
 import { auth, authFetch } from "@/auth";
 import { formatActionError } from "./accountErrors";
 
+const IP_DISCOVERY_URL = "https://api.ipify.org?format=json";
+
+async function resolveClientIp() {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 3000);
+  try {
+    const resp = await fetch(IP_DISCOVERY_URL, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const data = await resp.json().catch(() => ({}));
+    return typeof data?.ip === "string" ? data.ip.trim() : "";
+  } catch {
+    return "";
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+function withSourceIp(path, sourceIp) {
+  if (!sourceIp) return path;
+  const query = new URLSearchParams({ source_ip: sourceIp });
+  return `${path}?${query.toString()}`;
+}
+
 /**
  * Build the Wolf card state and actions for the Account page.
  *
@@ -43,7 +69,8 @@ export function useWolfDashboard() {
     wolf.error = "";
     wolf.loading = true;
     try {
-      const resp = await authFetch("/api/account/wolf", {
+      const sourceIp = await resolveClientIp();
+      const resp = await authFetch(withSourceIp("/api/account/wolf", sourceIp), {
         headers: { Accept: "application/json" },
         cache: "no-store",
       });
@@ -79,10 +106,11 @@ export function useWolfDashboard() {
     wolf.error = "";
     wolf.unlocking = true;
     try {
+      const sourceIp = await resolveClientIp();
       const resp = await authFetch("/api/account/wolf/firewall/unlock", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(sourceIp ? { ip: sourceIp } : {}),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data?.error || data?.detail || `status ${resp.status}`);
@@ -100,10 +128,11 @@ export function useWolfDashboard() {
     wolf.pairing[pairSecret] = true;
     try {
       const pin = wolf.pinInputs[pairSecret] || "";
+      const sourceIp = await resolveClientIp();
       const resp = await authFetch("/api/account/wolf/pairing/submit-pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pair_secret: pairSecret, pin }),
+        body: JSON.stringify({ pair_secret: pairSecret, pin, ...(sourceIp ? { source_ip: sourceIp } : {}) }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data?.error || data?.detail || `status ${resp.status}`);

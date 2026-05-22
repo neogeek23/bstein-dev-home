@@ -205,6 +205,7 @@ describe("account dashboard", () => {
     const seen = [];
     installFetch((url, options = {}) => {
       seen.push({ url, body: options.body || "" });
+      if (url.includes("api.ipify.org")) return jsonResponse({ ip: "181.1.87.186" });
       if (url.includes("/api/account/wolf/firewall/unlock")) return jsonResponse({ success: true });
       if (url.includes("/api/account/wolf/pairing/submit-pin")) return jsonResponse({ success: true });
       if (url.includes("/api/account/wolf/game-mode/start")) return jsonResponse({ status: "active" });
@@ -213,7 +214,7 @@ describe("account dashboard", () => {
       if (url.includes("/api/account/wolf")) {
         return jsonResponse({
           can_control_gpu: true,
-          moonlight: { host: "moonlight.bstein.dev", source_ip: "1.2.3.4", unlock_ttl_seconds: 28800 },
+          moonlight: { host: "moonlight.bstein.dev", source_ip: "181.1.87.186", unlock_ttl_seconds: 28800 },
           gpu: { priority: "ai", game_mode: { status: "idle", active: false } },
           wolf: {
             api_enabled: true,
@@ -222,7 +223,7 @@ describe("account dashboard", () => {
             sessions: [],
             apps: [{ name: "Steam" }],
           },
-          firewall: { active_unlocks: [{ ip: "1.2.3.4" }] },
+          firewall: { active_unlocks: [{ ip: "181.1.87.186" }] },
         });
       }
       if (url.includes("/api/account/overview")) return jsonResponse(overview());
@@ -249,9 +250,14 @@ describe("account dashboard", () => {
     dashboard.wolf.manualUser = "olya";
     await dashboard.adminUnlockWolfIp();
 
+    expect(seen.some((item) => item.url.includes("/api/account/wolf?source_ip=181.1.87.186"))).toBe(true);
+    expect(JSON.parse(seen.find((item) => item.url.includes("/firewall/unlock")).body)).toEqual({
+      ip: "181.1.87.186",
+    });
     expect(JSON.parse(seen.find((item) => item.url.includes("/pairing/submit-pin")).body)).toEqual({
       pair_secret: "secret-1",
       pin: "1234",
+      source_ip: "181.1.87.186",
     });
     expect(JSON.parse(seen.find((item) => item.url.includes("/game-mode/start")).body)).toEqual({
       game: "arc-raiders",
@@ -266,6 +272,7 @@ describe("account dashboard", () => {
 
   it("handles Wolf login and action failures", async () => {
     installFetch((url) => {
+      if (url.includes("api.ipify.org")) return jsonResponse({ ip: "181.1.87.186" });
       if (url.includes("/api/account/wolf/firewall/unlock")) return jsonResponse({ error: "unlock failed" }, 500);
       if (url.includes("/api/account/wolf/pairing/submit-pin")) return jsonResponse({ error: "pair failed" }, 500);
       if (url.includes("/api/account/wolf/game-mode/start")) return jsonResponse({ error: "mode failed" }, 500);

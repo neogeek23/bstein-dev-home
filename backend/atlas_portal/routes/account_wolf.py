@@ -50,6 +50,29 @@ def _client_ip() -> str:
     return _public_ip_from_chain(chain)
 
 
+def _public_payload_ip(payload: dict[str, Any] | None = None) -> str:
+    values = []
+    if payload:
+        value = payload.get("ip") or payload.get("source_ip")
+        if isinstance(value, str):
+            values.append(value)
+    query_ip = request.args.get("source_ip", "")
+    if query_ip:
+        values.append(query_ip)
+    for value in values:
+        try:
+            ip = ipaddress.ip_address(value.strip())
+        except ValueError:
+            continue
+        if ip.is_global:
+            return str(ip)
+    return ""
+
+
+def _source_ip(payload: dict[str, Any] | None = None) -> str:
+    return _public_payload_ip(payload) or _client_ip()
+
+
 def _json_payload() -> dict[str, Any]:
     payload = request.get_json(silent=True)
     return payload if isinstance(payload, dict) else {}
@@ -73,7 +96,7 @@ def register_account_wolf(app) -> None:
         ok, resp = _require_account()
         if not ok:
             return resp
-        return ariadne_client.proxy("GET", "/api/game-stream/status", params={"source_ip": _client_ip()})
+        return ariadne_client.proxy("GET", "/api/game-stream/status", params={"source_ip": _source_ip()})
 
     @app.route("/api/account/wolf/firewall/unlock", methods=["POST"])
     @require_auth
@@ -82,7 +105,7 @@ def register_account_wolf(app) -> None:
         if not ok:
             return resp
         payload = _json_payload()
-        payload["ip"] = _client_ip()
+        payload["ip"] = _source_ip(payload)
         return ariadne_client.proxy("POST", "/api/game-stream/firewall/unlock", payload=payload)
 
     @app.route("/api/account/wolf/firewall/revoke", methods=["POST"])
@@ -92,7 +115,7 @@ def register_account_wolf(app) -> None:
         if not ok:
             return resp
         payload = _json_payload()
-        payload["ip"] = _client_ip()
+        payload["ip"] = _source_ip(payload)
         return ariadne_client.proxy("POST", "/api/game-stream/firewall/revoke", payload=payload)
 
     @app.route("/api/account/wolf/pairing/status", methods=["GET"])
@@ -101,7 +124,7 @@ def register_account_wolf(app) -> None:
         ok, resp = _require_account()
         if not ok:
             return resp
-        return ariadne_client.proxy("GET", "/api/game-stream/pairing/status", params={"source_ip": _client_ip()})
+        return ariadne_client.proxy("GET", "/api/game-stream/pairing/status", params={"source_ip": _source_ip()})
 
     @app.route("/api/account/wolf/pairing/submit-pin", methods=["POST"])
     @require_auth
@@ -110,7 +133,7 @@ def register_account_wolf(app) -> None:
         if not ok:
             return resp
         payload = _json_payload()
-        payload["source_ip"] = _client_ip()
+        payload["source_ip"] = _source_ip(payload)
         return ariadne_client.proxy("POST", "/api/game-stream/pairing/submit-pin", payload=payload)
 
     @app.route("/api/account/wolf/game-mode/start", methods=["POST"])

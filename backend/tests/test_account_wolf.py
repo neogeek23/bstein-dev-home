@@ -45,6 +45,18 @@ def test_wolf_status_proxies_source_ip(monkeypatch) -> None:
     assert ariadne.calls == [("GET", "/api/game-stream/status", None, {"source_ip": "1.2.3.4"})]
 
 
+def test_wolf_status_prefers_public_query_ip(monkeypatch) -> None:
+    client, ariadne = make_client(monkeypatch)
+
+    resp = client.get(
+        "/api/account/wolf?source_ip=181.1.87.186",
+        environ_base={"REMOTE_ADDR": "10.42.28.0"},
+    )
+
+    assert resp.status_code == 200
+    assert ariadne.calls == [("GET", "/api/game-stream/status", None, {"source_ip": "181.1.87.186"})]
+
+
 def test_wolf_unlock_uses_current_source_ip(monkeypatch) -> None:
     client, ariadne = make_client(monkeypatch)
 
@@ -57,6 +69,32 @@ def test_wolf_unlock_uses_current_source_ip(monkeypatch) -> None:
 
     assert resp.status_code == 200
     assert ariadne.calls == [("POST", "/api/game-stream/firewall/unlock", {"ttl_seconds": 120, "ip": "5.6.7.8"}, None)]
+
+
+def test_wolf_unlock_prefers_public_payload_ip(monkeypatch) -> None:
+    client, ariadne = make_client(monkeypatch)
+
+    resp = client.post(
+        "/api/account/wolf/firewall/unlock",
+        json={"ip": "181.1.87.186"},
+        environ_base={"REMOTE_ADDR": "10.42.28.0"},
+    )
+
+    assert resp.status_code == 200
+    assert ariadne.calls == [("POST", "/api/game-stream/firewall/unlock", {"ip": "181.1.87.186"}, None)]
+
+
+def test_wolf_unlock_ignores_private_payload_ip(monkeypatch) -> None:
+    client, ariadne = make_client(monkeypatch)
+
+    resp = client.post(
+        "/api/account/wolf/firewall/unlock",
+        json={"ip": "10.0.0.5"},
+        environ_base={"REMOTE_ADDR": "5.6.7.8"},
+    )
+
+    assert resp.status_code == 200
+    assert ariadne.calls == [("POST", "/api/game-stream/firewall/unlock", {"ip": "5.6.7.8"}, None)]
 
 
 def test_wolf_source_ip_prefers_nearest_public_proxy_value(monkeypatch) -> None:
@@ -76,10 +114,10 @@ def test_wolf_source_ip_prefers_nearest_public_proxy_value(monkeypatch) -> None:
 def test_wolf_pairing_and_admin_actions_proxy(monkeypatch) -> None:
     client, ariadne = make_client(monkeypatch)
 
-    client.get("/api/account/wolf/pairing/status", environ_base={"REMOTE_ADDR": "1.2.3.4"})
+    client.get("/api/account/wolf/pairing/status?source_ip=181.1.87.186", environ_base={"REMOTE_ADDR": "1.2.3.4"})
     client.post(
         "/api/account/wolf/pairing/submit-pin",
-        json={"pair_secret": "secret", "pin": "1234"},
+        json={"pair_secret": "secret", "pin": "1234", "source_ip": "181.1.87.186"},
         environ_base={"REMOTE_ADDR": "1.2.3.4"},
     )
     client.post("/api/account/wolf/game-mode/start", json={"game": "steam"})
@@ -87,15 +125,15 @@ def test_wolf_pairing_and_admin_actions_proxy(monkeypatch) -> None:
     client.post("/api/account/wolf/admin/firewall/unlock", json={"ip": "8.8.8.8", "target_user": "olya"})
 
     assert ariadne.calls == [
-        ("GET", "/api/game-stream/pairing/status", None, {"source_ip": "1.2.3.4"}),
-        ("POST", "/api/game-stream/pairing/submit-pin", {"pair_secret": "secret", "pin": "1234", "source_ip": "1.2.3.4"}, None),
+        ("GET", "/api/game-stream/pairing/status", None, {"source_ip": "181.1.87.186"}),
+        ("POST", "/api/game-stream/pairing/submit-pin", {"pair_secret": "secret", "pin": "1234", "source_ip": "181.1.87.186"}, None),
         ("POST", "/api/admin/game-mode/start", {"game": "steam"}, None),
         ("POST", "/api/admin/game-mode/stop", {"game": "steam"}, None),
         ("POST", "/api/admin/game-stream/firewall/unlock", {"ip": "8.8.8.8", "target_user": "olya"}, None),
     ]
 
 
-def test_wolf_user_revoke_cannot_choose_arbitrary_ip(monkeypatch) -> None:
+def test_wolf_user_revoke_accepts_public_payload_ip(monkeypatch) -> None:
     client, ariadne = make_client(monkeypatch)
 
     resp = client.post(
@@ -105,7 +143,7 @@ def test_wolf_user_revoke_cannot_choose_arbitrary_ip(monkeypatch) -> None:
     )
 
     assert resp.status_code == 200
-    assert ariadne.calls == [("POST", "/api/game-stream/firewall/revoke", {"ip": "1.2.3.4"}, None)]
+    assert ariadne.calls == [("POST", "/api/game-stream/firewall/revoke", {"ip": "9.9.9.9"}, None)]
 
 
 def test_wolf_routes_require_account_and_ariadne(monkeypatch) -> None:
